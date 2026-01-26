@@ -12,7 +12,7 @@ This MCP (Model Context Protocol) server enables AI agents like TypingMind to in
 
 - 🔐 **OAuth Integration** - Uses existing access tokens from Supabase
 - 🏢 **Multi-Account Support** - Manage 30+ HighLevel sub-accounts through one connection
-- ⚡ **36 API Tools** - Full coverage of contacts, conversations, opportunities, calendars, payments, blogs, emails, and social media
+- ⚡ **26 Read-Only API Tools** - Coverage of contacts, conversations, opportunities, calendars, payments, blogs, emails, and social media (write operations disabled by default)
 - 🚀 **Cloudflare Workers** - Serverless, auto-scaling, edge deployment
 - 💾 **Smart Caching** - 5-minute token cache for optimal performance
 - 🎯 **Client-Friendly** - Use client names or location IDs interchangeably
@@ -47,7 +47,7 @@ HighLevel's official MCP server requires one Private Integration Token (PIT) per
 │ └───────────┬───────────────┘ │
 │             │                  │
 │ ┌───────────▼───────────────┐ │
-│ │ 36 HighLevel API Tools    │ │
+│ │ 26 Read-Only API Tools    │ │
 │ └───────────┬───────────────┘ │
 └─────────────┼─────────────────┘
               │
@@ -66,31 +66,33 @@ HighLevel's official MCP server requires one Private Integration Token (PIT) per
       └──────────────────────┘
 ```
 
-## Available Tools
+## Available Tools (26 Read-Only)
 
-### Contacts (10 tools)
+> **Note:** Write/update/delete operations are disabled by default for safety. To enable them, uncomment the relevant tools in `src/index.ts`.
+
+### Contacts (3 active, 5 disabled)
 
 - `contacts_get-contact` - Fetch contact details
 - `contacts_get-contacts` - List all contacts
-- `contacts_create-contact` - Create new contact
-- `contacts_update-contact` - Update contact
-- `contacts_upsert-contact` - Create or update contact
-- `contacts_add-tags` - Add tags to contact
-- `contacts_remove-tags` - Remove tags from contact
 - `contacts_get-all-tasks` - Get contact tasks
+- ~~`contacts_create-contact`~~ - Create new contact *(disabled)*
+- ~~`contacts_update-contact`~~ - Update contact *(disabled)*
+- ~~`contacts_upsert-contact`~~ - Create or update contact *(disabled)*
+- ~~`contacts_add-tags`~~ - Add tags to contact *(disabled)*
+- ~~`contacts_remove-tags`~~ - Remove tags from contact *(disabled)*
 
-### Conversations (3 tools)
+### Conversations (2 active, 1 disabled)
 
 - `conversations_search-conversation` - Search conversations
 - `conversations_get-messages` - Get conversation messages
-- `conversations_send-a-new-message` - Send SMS/Email/WhatsApp
+- ~~`conversations_send-a-new-message`~~ - Send SMS/Email/WhatsApp *(disabled)*
 
-### Opportunities (4 tools)
+### Opportunities (3 active, 1 disabled)
 
 - `opportunities_search-opportunity` - Search opportunities
 - `opportunities_get-opportunity` - Get opportunity details
-- `opportunities_update-opportunity` - Update opportunity
 - `opportunities_get-pipelines` - Get all pipelines
+- ~~`opportunities_update-opportunity`~~ - Update opportunity *(disabled)*
 
 ### Calendars (2 tools)
 
@@ -107,29 +109,34 @@ HighLevel's official MCP server requires one Private Integration Token (PIT) per
 - `payments_get-order-by-id` - Get payment order
 - `payments_list-transactions` - List transactions
 
-### Blogs (7 tools)
+### Blogs (5 active, 2 disabled)
 
 - `blogs_get-blogs` - Get all blogs
 - `blogs_get-blog-post` - Get blog posts
-- `blogs_create-blog-post` - Create blog post
-- `blogs_update-blog-post` - Update blog post
 - `blogs_check-url-slug-exists` - Check URL slug
 - `blogs_get-all-blog-authors-by-location` - Get authors
 - `blogs_get-all-categories-by-location` - Get categories
+- ~~`blogs_create-blog-post`~~ - Create blog post *(disabled)*
+- ~~`blogs_update-blog-post`~~ - Update blog post *(disabled)*
 
-### Emails (2 tools)
+### Emails (1 active, 1 disabled)
 
 - `emails_fetch-template` - Get email templates
-- `emails_create-template` - Create email template
+- ~~`emails_create-template`~~ - Create email template *(disabled)*
 
-### Social Media (6 tools)
+### Social Media (4 active, 2 disabled)
 
 - `socialmediaposting_get-account` - Get social accounts
 - `socialmediaposting_get-social-media-statistics` - Get analytics
-- `socialmediaposting_create-post` - Create post
 - `socialmediaposting_get-post` - Get post by ID
 - `socialmediaposting_get-posts` - List all posts
-- `socialmediaposting_edit-post` - Edit post
+- ~~`socialmediaposting_create-post`~~ - Create post *(disabled)*
+- ~~`socialmediaposting_edit-post`~~ - Edit post *(disabled)*
+
+### Utility (2 tools)
+
+- `cache_get-stats` - Get cache statistics for debugging
+- `list_clients` - List all available client names
 
 ## Prerequisites
 
@@ -490,14 +497,14 @@ Contributions are welcome! Please follow these guidelines:
 - [x] Client identifier resolver
 - [x] Error handling framework
 
-### Phase 2: Tools Implementation (In Progress)
+### Phase 2: Tools Implementation ✅
 
-- [ ] Implement all 36 tool schemas
-- [ ] HighLevel API endpoint mappings
-- [ ] Request/response formatting
+- [x] Implement all 38 tool schemas (26 read-only active, 12 write ops disabled)
+- [x] HighLevel API endpoint mappings
+- [x] Request/response formatting
 - [ ] Individual tool testing
 
-### Phase 3: Polish
+### Phase 3: Polish (In Progress)
 
 - [ ] Comprehensive error handling
 - [ ] Performance optimization

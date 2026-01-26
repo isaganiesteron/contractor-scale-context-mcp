@@ -13,6 +13,7 @@
 
 import { resolveLocationId } from './client-resolver';
 import { getAccessToken } from './token-manager';
+import { formatResponse } from './response-formatter';
 import type { HighLevelEnv, ClientContext, HighLevelRequestOptions, ToolResult, BaseToolInput } from './types';
 
 // Default HighLevel API base URL
@@ -205,20 +206,72 @@ async function handleApiError(response: Response, locationId: string): Promise<n
 }
 
 /**
- * Creates a successful MCP tool result with JSON data
+ * Creates a successful MCP tool result with formatted, human-readable data
  *
  * @param data - The data to include in the response
+ * @param endpoint - Optional API endpoint for context-aware formatting
  * @returns Formatted MCP tool result
  */
-export function createSuccessResult(data: unknown): ToolResult {
+export function createSuccessResult(data: unknown, endpoint?: string): ToolResult {
+	// Use the response formatter if endpoint is provided
+	const formattedText = endpoint ? formatResponse(endpoint, data) : formatResponseFallback(data);
+
 	return {
 		content: [
 			{
 				type: 'text',
-				text: JSON.stringify(data, null, 2),
+				text: formattedText,
 			},
 		],
 	};
+}
+
+/**
+ * Fallback formatter when no endpoint is provided (for utility tools, etc.)
+ */
+function formatResponseFallback(data: unknown): string {
+	if (data === null || data === undefined) {
+		return 'Operation completed successfully.';
+	}
+
+	if (typeof data === 'string') {
+		return data;
+	}
+
+	if (typeof data === 'object') {
+		const obj = data as Record<string, unknown>;
+
+		// Handle common patterns
+		if ('message' in obj && typeof obj.message === 'string') {
+			return obj.message;
+		}
+
+		if ('success' in obj) {
+			return obj.success ? 'Operation completed successfully.' : 'Operation failed.';
+		}
+
+		// For objects with a clear structure, provide a summary
+		const keys = Object.keys(obj);
+		if (keys.length === 0) {
+			return 'Operation completed successfully.';
+		}
+
+		// Build a readable summary
+		const lines: string[] = [];
+		for (const key of keys) {
+			const value = obj[key];
+			if (Array.isArray(value)) {
+				lines.push(`${key}: ${value.length} item(s)`);
+			} else if (typeof value === 'object' && value !== null) {
+				lines.push(`${key}: [object]`);
+			} else if (value !== null && value !== undefined) {
+				lines.push(`${key}: ${value}`);
+			}
+		}
+		return lines.join('\n');
+	}
+
+	return String(data);
 }
 
 /**
@@ -246,7 +299,7 @@ export function createErrorResult(message: string): ToolResult {
  * @param input - Tool input with clientName/locationId
  * @param options - HighLevel API request options
  * @param env - Environment variables
- * @returns MCP tool result
+ * @returns MCP tool result with human-readable formatted response
  */
 export async function executeHighLevelTool(input: BaseToolInput, options: HighLevelRequestOptions, env: HighLevelEnv): Promise<ToolResult> {
 	try {
@@ -256,11 +309,11 @@ export async function executeHighLevelTool(input: BaseToolInput, options: HighLe
 		// Make the API request
 		const response = await makeHighLevelRequest(context, options, env);
 
-		// Return success result
-		return createSuccessResult(response);
+		// Return success result with formatted response
+		return createSuccessResult(response, options.endpoint);
 	} catch (error) {
-		// Return error result
-		const message = error instanceof Error ? error.message : 'An unexpected error occurred';
+		// Return error result with human-readable message
+		const message = error instanceof Error ? error.message : 'An unexpected error occurred. Please try again.';
 		return createErrorResult(message);
 	}
 }

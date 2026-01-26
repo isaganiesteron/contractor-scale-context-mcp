@@ -29,3 +29,6 @@ export { resolveLocationId, clearClientCache, getClientCacheStats } from './clie
 
 // HighLevel API Client
 export { resolveClientContext, makeHighLevelRequest, executeHighLevelTool, createSuccessResult, createErrorResult } from './highlevel-client';
+
+// Response Formatter
+export { formatResponse } from './response-formatter';

@@ -82,17 +82,29 @@ export async function getAccessToken(
 
 		if (error.code === 'PGRST116') {
 			// No rows found
-			throw new Error(`No access token configured for location ${locationId}. Please verify the location exists in your HighLevel integration.`);
+			throw new Error(
+				`Location "${locationId}" not found in the database.\n\n` +
+					'This could mean:\n' +
+					'  1. The location ID is incorrect\n' +
+					'  2. The HighLevel account has not been connected yet\n' +
+					'  3. The OAuth integration needs to be set up\n\n' +
+					'Please verify the location ID or use a client name instead.'
+			);
 		}
 
-		throw new Error(`Failed to fetch access token: ${error.message}`);
+		throw new Error(`Unable to retrieve access token for location "${locationId}". Database error: ${error.message}`);
 	}
 
 	const location = data as LocationData;
 
 	// Validate token exists and is not empty
 	if (!location.access_token || location.access_token.trim() === '') {
-		throw new Error(`Access token is empty for location ${locationId}. Please re-authenticate this client in HighLevel.`);
+		const locationName = location.location_name ? ` (${location.location_name})` : '';
+		throw new Error(
+			`The access token for location "${locationId}"${locationName} is empty or missing.\n\n` +
+				'This usually means the OAuth token has expired or was revoked.\n' +
+				'Please re-authenticate this client through the HighLevel OAuth flow.'
+		);
 	}
 
 	// Cache the token

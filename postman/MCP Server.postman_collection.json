@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "highlevel-mcp-server-collection",
 		"name": "HighLevel MCP Server",
-		"description": "Collection for testing the HighLevel Multi-Account MCP Server. Tests all 38 tools across Contacts, Calendars, Conversations, Opportunities, Locations, Payments, Blogs, Emails, Social Media, and Utilities.",
+		"description": "Collection for testing the HighLevel Multi-Account MCP Server.\n\n**Active Tools:** 26 read-only tools across Contacts, Calendars, Conversations, Opportunities, Locations, Payments, Blogs, Emails, Social Media, and Utilities.\n\n**Disabled Tools:** 12 write/update/delete tools are commented out in the codebase for safety. See the 'Disabled (Write Operations)' folder for reference.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"item": [
@@ -78,7 +78,22 @@
 									"    const response = pm.response.json();",
 									"    pm.expect(response.jsonrpc).to.eql(\"2.0\");",
 									"    pm.expect(response.result.tools).to.be.an(\"array\");",
-									"    pm.expect(response.result.tools.length).to.be.greaterThan(30);",
+									"    pm.expect(response.result.tools.length).to.eql(26);",
+									"});",
+									"",
+									"pm.test(\"All expected tool categories present\", function () {",
+									"    const response = pm.response.json();",
+									"    const toolNames = response.result.tools.map(t => t.name);",
+									"    ",
+									"    // Check for key read-only tools",
+									"    pm.expect(toolNames).to.include('contacts_get-contacts');",
+									"    pm.expect(toolNames).to.include('conversations_search-conversation');",
+									"    pm.expect(toolNames).to.include('opportunities_get-pipelines');",
+									"    pm.expect(toolNames).to.include('list_clients');",
+									"    ",
+									"    // Ensure write tools are NOT present",
+									"    pm.expect(toolNames).to.not.include('contacts_create-contact');",
+									"    pm.expect(toolNames).to.not.include('conversations_send-a-new-message');",
 									"});"
 								],
 								"type": "text/javascript"
@@ -108,7 +123,7 @@
 							"host": ["{{base_url}}"],
 							"path": ["sse"]
 						},
-						"description": "Get a list of all 38 available tools."
+						"description": "Get a list of all 26 available read-only tools."
 					},
 					"response": []
 				}
@@ -178,7 +193,7 @@
 			]
 		},
 		{
-			"name": "3. Contacts",
+			"name": "3. Contacts (Read-Only)",
 			"item": [
 				{
 					"name": "Get Contacts (by clientName)",
@@ -264,151 +279,6 @@
 							"path": ["sse"]
 						},
 						"description": "Get a specific contact by ID."
-					},
-					"response": []
-				},
-				{
-					"name": "Create Contact",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_create-contact\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"firstName\": \"Test\",\n            \"lastName\": \"Contact\",\n            \"email\": \"test@example.com\",\n            \"phone\": \"+15551234567\",\n            \"tags\": [\"test\", \"api\"]\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Create a new contact."
-					},
-					"response": []
-				},
-				{
-					"name": "Update Contact",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_update-contact\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"firstName\": \"Updated\",\n            \"lastName\": \"Name\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Update an existing contact."
-					},
-					"response": []
-				},
-				{
-					"name": "Upsert Contact",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_upsert-contact\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"firstName\": \"Upsert\",\n            \"lastName\": \"Test\",\n            \"email\": \"upsert@example.com\",\n            \"phone\": \"+15559876543\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Create or update a contact by email/phone."
-					},
-					"response": []
-				},
-				{
-					"name": "Add Tags",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_add-tags\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"tags\": [\"vip\", \"follow-up\"]\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Add tags to a contact."
-					},
-					"response": []
-				},
-				{
-					"name": "Remove Tags",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_remove-tags\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"tags\": [\"test\"]\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Remove tags from a contact."
 					},
 					"response": []
 				},
@@ -507,7 +377,7 @@
 			]
 		},
 		{
-			"name": "5. Opportunities",
+			"name": "5. Opportunities (Read-Only)",
 			"item": [
 				{
 					"name": "Get Pipelines",
@@ -595,40 +465,11 @@
 						"description": "Get opportunity details by ID."
 					},
 					"response": []
-				},
-				{
-					"name": "Update Opportunity",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"opportunities_update-opportunity\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"opportunityId\": \"{{opportunity_id}}\",\n            \"status\": \"won\",\n            \"monetaryValue\": 5000\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Update an opportunity."
-					},
-					"response": []
 				}
 			]
 		},
 		{
-			"name": "6. Conversations",
+			"name": "6. Conversations (Read-Only)",
 			"item": [
 				{
 					"name": "Search Conversations",
@@ -685,64 +526,6 @@
 							"path": ["sse"]
 						},
 						"description": "Get messages from a conversation."
-					},
-					"response": []
-				},
-				{
-					"name": "Send SMS Message",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"conversations_send-a-new-message\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"type\": \"SMS\",\n            \"message\": \"Hello! This is a test message from the MCP server.\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Send an SMS message to a contact."
-					},
-					"response": []
-				},
-				{
-					"name": "Send Email",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"conversations_send-a-new-message\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"type\": \"Email\",\n            \"subject\": \"Test Email from MCP Server\",\n            \"html\": \"<h1>Hello!</h1><p>This is a test email sent via the MCP server.</p>\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Send an email to a contact."
 					},
 					"response": []
 				}
@@ -875,7 +658,7 @@
 			]
 		},
 		{
-			"name": "9. Blogs",
+			"name": "9. Blogs (Read-Only)",
 			"item": [
 				{
 					"name": "Get Blogs",
@@ -932,6 +715,35 @@
 							"path": ["sse"]
 						},
 						"description": "Get posts from a specific blog."
+					},
+					"response": []
+				},
+				{
+					"name": "Check URL Slug Exists",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_check-url-slug-exists\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"slug\": \"my-blog-post\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Check if a blog URL slug already exists."
 					},
 					"response": []
 				},
@@ -996,7 +808,7 @@
 			]
 		},
 		{
-			"name": "10. Emails",
+			"name": "10. Emails (Read-Only)",
 			"item": [
 				{
 					"name": "Fetch Email Templates",
@@ -1026,40 +838,11 @@
 						"description": "Get email templates for a location."
 					},
 					"response": []
-				},
-				{
-					"name": "Create Email Template",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"emails_create-template\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"name\": \"Test Template\",\n            \"subject\": \"Welcome to {{company_name}}\",\n            \"body\": \"<h1>Welcome!</h1><p>Thank you for joining us.</p>\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Create a new email template."
-					},
-					"response": []
 				}
 			]
 		},
 		{
-			"name": "11. Social Media",
+			"name": "11. Social Media (Read-Only)",
 			"item": [
 				{
 					"name": "Get Social Accounts",
@@ -1149,7 +932,7 @@
 					"response": []
 				},
 				{
-					"name": "Create Social Post",
+					"name": "Get Social Post by ID",
 					"request": {
 						"method": "POST",
 						"header": [
@@ -1166,14 +949,368 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_create-post\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"accountIds\": [\"account_id_here\"],\n            \"content\": \"Check out our latest updates! #business #growth\"\n        }\n    }\n}"
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_get-post\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"postId\": \"{{post_id}}\"\n        }\n    }\n}"
 						},
 						"url": {
 							"raw": "{{base_url}}/sse",
 							"host": ["{{base_url}}"],
 							"path": ["sse"]
 						},
-						"description": "Create a social media post."
+						"description": "Get a specific social media post by ID."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "12. Disabled (Write Operations)",
+			"description": "These tools are currently DISABLED in the codebase. Running these requests will return 'Unknown tool' errors.\n\nTo enable these tools, uncomment them in src/index.ts.",
+			"item": [
+				{
+					"name": "[DISABLED] Create Contact",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_create-contact\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"firstName\": \"Test\",\n            \"lastName\": \"Contact\",\n            \"email\": \"test@example.com\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Create a new contact. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Update Contact",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_update-contact\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"firstName\": \"Updated\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Update an existing contact. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Upsert Contact",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_upsert-contact\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"email\": \"test@example.com\",\n            \"firstName\": \"Test\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Create or update contact by email/phone. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Add Tags",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_add-tags\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"tags\": [\"vip\"]\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Add tags to a contact. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Remove Tags",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_remove-tags\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"tags\": [\"test\"]\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Remove tags from a contact. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Send Message",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"conversations_send-a-new-message\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"type\": \"SMS\",\n            \"message\": \"Test message\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Send SMS/Email/WhatsApp. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Update Opportunity",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"opportunities_update-opportunity\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"opportunityId\": \"{{opportunity_id}}\",\n            \"status\": \"won\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Update an opportunity. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Create Blog Post",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_create-blog-post\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"blogId\": \"{{blog_id}}\",\n            \"title\": \"Test Post\",\n            \"content\": \"<p>Test content</p>\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Create a blog post. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Update Blog Post",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_update-blog-post\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"blogId\": \"{{blog_id}}\",\n            \"postId\": \"post_id_here\",\n            \"title\": \"Updated Title\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Update a blog post. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Create Email Template",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"emails_create-template\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"name\": \"Test Template\",\n            \"subject\": \"Welcome\",\n            \"body\": \"<p>Hello!</p>\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Create an email template. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Create Social Post",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_create-post\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"accountIds\": [\"account_id\"],\n            \"content\": \"Test post\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Create a social media post. Uncomment in src/index.ts to enable."
+					},
+					"response": []
+				},
+				{
+					"name": "[DISABLED] Edit Social Post",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_edit-post\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"postId\": \"post_id_here\",\n            \"content\": \"Updated content\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "DISABLED - Edit a social media post. Uncomment in src/index.ts to enable."
 					},
 					"response": []
 				}
@@ -1228,6 +1365,11 @@
 		},
 		{
 			"key": "order_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "post_id",
 			"value": "",
 			"type": "string"
 		}

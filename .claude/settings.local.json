@@ -5,7 +5,9 @@
       "mcp__ide__getDiagnostics",
       "Bash(ls:*)",
       "Bash(npm install:*)",
-      "Bash(npx tsc:*)"
+      "Bash(npx tsc:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run:*)"
     ]
   }
 }

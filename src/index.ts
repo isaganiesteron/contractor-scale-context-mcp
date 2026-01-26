@@ -138,186 +138,191 @@ const contactsTools: Tool[] = [
 			);
 		},
 	},
-	{
-		name: 'contacts_create-contact',
-		description: `Create a new contact. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				firstName: { type: 'string', description: 'Contact first name' },
-				lastName: { type: 'string', description: 'Contact last name' },
-				email: { type: 'string', description: 'Contact email address' },
-				phone: { type: 'string', description: 'Contact phone number' },
-				tags: {
-					type: 'array',
-					items: { type: 'string' },
-					description: 'Tags to add to the contact',
-				},
-				source: { type: 'string', description: 'Lead source' },
-				customFields: {
-					type: 'array',
-					items: {
-						type: 'object',
-						properties: {
-							id: { type: 'string' },
-							value: { type: 'string' },
-						},
-					},
-					description: 'Custom field values',
-				},
-			},
-			required: [],
-		},
-		handler: async (args, env) => {
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			const body: Record<string, unknown> = {
-				locationId: context.locationId,
-			};
-			if (args.firstName) body.firstName = args.firstName;
-			if (args.lastName) body.lastName = args.lastName;
-			if (args.email) body.email = args.email;
-			if (args.phone) body.phone = args.phone;
-			if (args.tags) body.tags = args.tags;
-			if (args.source) body.source = args.source;
-			if (args.customFields) body.customFields = args.customFields;
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'contacts_create-contact',
+	// 	description: `Create a new contact. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			firstName: { type: 'string', description: 'Contact first name' },
+	// 			lastName: { type: 'string', description: 'Contact last name' },
+	// 			email: { type: 'string', description: 'Contact email address' },
+	// 			phone: { type: 'string', description: 'Contact phone number' },
+	// 			tags: {
+	// 				type: 'array',
+	// 				items: { type: 'string' },
+	// 				description: 'Tags to add to the contact',
+	// 			},
+	// 			source: { type: 'string', description: 'Lead source' },
+	// 			customFields: {
+	// 				type: 'array',
+	// 				items: {
+	// 					type: 'object',
+	// 					properties: {
+	// 						id: { type: 'string' },
+	// 						value: { type: 'string' },
+	// 					},
+	// 				},
+	// 				description: 'Custom field values',
+	// 			},
+	// 		},
+	// 		required: [],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
+	// 		const body: Record<string, unknown> = {
+	// 			locationId: context.locationId,
+	// 		};
+	// 		if (args.firstName) body.firstName = args.firstName;
+	// 		if (args.lastName) body.lastName = args.lastName;
+	// 		if (args.email) body.email = args.email;
+	// 		if (args.phone) body.phone = args.phone;
+	// 		if (args.tags) body.tags = args.tags;
+	// 		if (args.source) body.source = args.source;
+	// 		if (args.customFields) body.customFields = args.customFields;
 
-			return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: '/contacts/', body }, env);
-		},
-	},
-	{
-		name: 'contacts_update-contact',
-		description: `Update an existing contact. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				contactId: { type: 'string', description: 'The contact ID to update' },
-				firstName: { type: 'string', description: 'Contact first name' },
-				lastName: { type: 'string', description: 'Contact last name' },
-				email: { type: 'string', description: 'Contact email address' },
-				phone: { type: 'string', description: 'Contact phone number' },
-				tags: {
-					type: 'array',
-					items: { type: 'string' },
-					description: 'Tags to set on the contact',
-				},
-				customFields: {
-					type: 'array',
-					items: {
-						type: 'object',
-						properties: {
-							id: { type: 'string' },
-							value: { type: 'string' },
-						},
-					},
-					description: 'Custom field values',
-				},
-			},
-			required: ['contactId'],
-		},
-		handler: async (args, env) => {
-			const contactId = args.contactId as string;
-			const body: Record<string, unknown> = {};
-			if (args.firstName) body.firstName = args.firstName;
-			if (args.lastName) body.lastName = args.lastName;
-			if (args.email) body.email = args.email;
-			if (args.phone) body.phone = args.phone;
-			if (args.tags) body.tags = args.tags;
-			if (args.customFields) body.customFields = args.customFields;
+	// 		return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: '/contacts/', body }, env);
+	// 	},
+	// },
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'contacts_update-contact',
+	// 	description: `Update an existing contact. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			contactId: { type: 'string', description: 'The contact ID to update' },
+	// 			firstName: { type: 'string', description: 'Contact first name' },
+	// 			lastName: { type: 'string', description: 'Contact last name' },
+	// 			email: { type: 'string', description: 'Contact email address' },
+	// 			phone: { type: 'string', description: 'Contact phone number' },
+	// 			tags: {
+	// 				type: 'array',
+	// 				items: { type: 'string' },
+	// 				description: 'Tags to set on the contact',
+	// 			},
+	// 			customFields: {
+	// 				type: 'array',
+	// 				items: {
+	// 					type: 'object',
+	// 					properties: {
+	// 						id: { type: 'string' },
+	// 						value: { type: 'string' },
+	// 					},
+	// 				},
+	// 				description: 'Custom field values',
+	// 			},
+	// 		},
+	// 		required: ['contactId'],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const contactId = args.contactId as string;
+	// 		const body: Record<string, unknown> = {};
+	// 		if (args.firstName) body.firstName = args.firstName;
+	// 		if (args.lastName) body.lastName = args.lastName;
+	// 		if (args.email) body.email = args.email;
+	// 		if (args.phone) body.phone = args.phone;
+	// 		if (args.tags) body.tags = args.tags;
+	// 		if (args.customFields) body.customFields = args.customFields;
 
-			return executeHighLevelTool(
-				{ clientName: args.clientName as string, locationId: args.locationId as string },
-				{ method: 'PUT', endpoint: `/contacts/${contactId}`, body },
-				env
-			);
-		},
-	},
-	{
-		name: 'contacts_upsert-contact',
-		description: `Create or update a contact (upsert by email/phone). ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				firstName: { type: 'string', description: 'Contact first name' },
-				lastName: { type: 'string', description: 'Contact last name' },
-				email: { type: 'string', description: 'Contact email address (used for matching)' },
-				phone: { type: 'string', description: 'Contact phone number (used for matching)' },
-				tags: {
-					type: 'array',
-					items: { type: 'string' },
-					description: 'Tags to add to the contact',
-				},
-				source: { type: 'string', description: 'Lead source' },
-			},
-			required: [],
-		},
-		handler: async (args, env) => {
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			const body: Record<string, unknown> = {
-				locationId: context.locationId,
-			};
-			if (args.firstName) body.firstName = args.firstName;
-			if (args.lastName) body.lastName = args.lastName;
-			if (args.email) body.email = args.email;
-			if (args.phone) body.phone = args.phone;
-			if (args.tags) body.tags = args.tags;
-			if (args.source) body.source = args.source;
+	// 		return executeHighLevelTool(
+	// 			{ clientName: args.clientName as string, locationId: args.locationId as string },
+	// 			{ method: 'PUT', endpoint: `/contacts/${contactId}`, body },
+	// 			env
+	// 		);
+	// 	},
+	// },
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'contacts_upsert-contact',
+	// 	description: `Create or update a contact (upsert by email/phone). ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			firstName: { type: 'string', description: 'Contact first name' },
+	// 			lastName: { type: 'string', description: 'Contact last name' },
+	// 			email: { type: 'string', description: 'Contact email address (used for matching)' },
+	// 			phone: { type: 'string', description: 'Contact phone number (used for matching)' },
+	// 			tags: {
+	// 				type: 'array',
+	// 				items: { type: 'string' },
+	// 				description: 'Tags to add to the contact',
+	// 			},
+	// 			source: { type: 'string', description: 'Lead source' },
+	// 		},
+	// 		required: [],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
+	// 		const body: Record<string, unknown> = {
+	// 			locationId: context.locationId,
+	// 		};
+	// 		if (args.firstName) body.firstName = args.firstName;
+	// 		if (args.lastName) body.lastName = args.lastName;
+	// 		if (args.email) body.email = args.email;
+	// 		if (args.phone) body.phone = args.phone;
+	// 		if (args.tags) body.tags = args.tags;
+	// 		if (args.source) body.source = args.source;
 
-			return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: '/contacts/upsert', body }, env);
-		},
-	},
-	{
-		name: 'contacts_add-tags',
-		description: `Add tags to a contact. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				contactId: { type: 'string', description: 'The contact ID' },
-				tags: {
-					type: 'array',
-					items: { type: 'string' },
-					description: 'Tags to add',
-				},
-			},
-			required: ['contactId', 'tags'],
-		},
-		handler: async (args, env) => {
-			const contactId = args.contactId as string;
-			return executeHighLevelTool(
-				{ clientName: args.clientName as string, locationId: args.locationId as string },
-				{ method: 'POST', endpoint: `/contacts/${contactId}/tags`, body: { tags: args.tags } },
-				env
-			);
-		},
-	},
-	{
-		name: 'contacts_remove-tags',
-		description: `Remove tags from a contact. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				contactId: { type: 'string', description: 'The contact ID' },
-				tags: {
-					type: 'array',
-					items: { type: 'string' },
-					description: 'Tags to remove',
-				},
-			},
-			required: ['contactId', 'tags'],
-		},
-		handler: async (args, env) => {
-			const contactId = args.contactId as string;
-			return executeHighLevelTool(
-				{ clientName: args.clientName as string, locationId: args.locationId as string },
-				{ method: 'DELETE', endpoint: `/contacts/${contactId}/tags`, body: { tags: args.tags } },
-				env
-			);
-		},
-	},
+	// 		return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: '/contacts/upsert', body }, env);
+	// 	},
+	// },
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'contacts_add-tags',
+	// 	description: `Add tags to a contact. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			contactId: { type: 'string', description: 'The contact ID' },
+	// 			tags: {
+	// 				type: 'array',
+	// 				items: { type: 'string' },
+	// 				description: 'Tags to add',
+	// 			},
+	// 		},
+	// 		required: ['contactId', 'tags'],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const contactId = args.contactId as string;
+	// 		return executeHighLevelTool(
+	// 			{ clientName: args.clientName as string, locationId: args.locationId as string },
+	// 			{ method: 'POST', endpoint: `/contacts/${contactId}/tags`, body: { tags: args.tags } },
+	// 			env
+	// 		);
+	// 	},
+	// },
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'contacts_remove-tags',
+	// 	description: `Remove tags from a contact. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			contactId: { type: 'string', description: 'The contact ID' },
+	// 			tags: {
+	// 				type: 'array',
+	// 				items: { type: 'string' },
+	// 				description: 'Tags to remove',
+	// 			},
+	// 		},
+	// 		required: ['contactId', 'tags'],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const contactId = args.contactId as string;
+	// 		return executeHighLevelTool(
+	// 			{ clientName: args.clientName as string, locationId: args.locationId as string },
+	// 			{ method: 'DELETE', endpoint: `/contacts/${contactId}/tags`, body: { tags: args.tags } },
+	// 			env
+	// 		);
+	// 	},
+	// },
 	{
 		name: 'contacts_get-all-tasks',
 		description: `Get tasks for a contact. ${CLIENT_ID_NOTE}`,
@@ -469,38 +474,39 @@ const conversationsTools: Tool[] = [
 			);
 		},
 	},
-	{
-		name: 'conversations_send-a-new-message',
-		description: `Send a new SMS, Email, or WhatsApp message to a contact. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				contactId: { type: 'string', description: 'The contact ID to message' },
-				type: {
-					type: 'string',
-					enum: ['SMS', 'Email', 'WhatsApp', 'GMB', 'FB', 'IG'],
-					description: 'Message type/channel',
-				},
-				message: { type: 'string', description: 'Message content (for SMS/WhatsApp)' },
-				subject: { type: 'string', description: 'Email subject (for Email type)' },
-				html: { type: 'string', description: 'HTML body (for Email type)' },
-			},
-			required: ['contactId', 'type'],
-		},
-		handler: async (args, env) => {
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			const body: Record<string, unknown> = {
-				type: args.type,
-				contactId: args.contactId,
-			};
-			if (args.message) body.message = args.message;
-			if (args.subject) body.subject = args.subject;
-			if (args.html) body.html = args.html;
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'conversations_send-a-new-message',
+	// 	description: `Send a new SMS, Email, or WhatsApp message to a contact. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			contactId: { type: 'string', description: 'The contact ID to message' },
+	// 			type: {
+	// 				type: 'string',
+	// 				enum: ['SMS', 'Email', 'WhatsApp', 'GMB', 'FB', 'IG'],
+	// 				description: 'Message type/channel',
+	// 			},
+	// 			message: { type: 'string', description: 'Message content (for SMS/WhatsApp)' },
+	// 			subject: { type: 'string', description: 'Email subject (for Email type)' },
+	// 			html: { type: 'string', description: 'HTML body (for Email type)' },
+	// 		},
+	// 		required: ['contactId', 'type'],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
+	// 		const body: Record<string, unknown> = {
+	// 			type: args.type,
+	// 			contactId: args.contactId,
+	// 		};
+	// 		if (args.message) body.message = args.message;
+	// 		if (args.subject) body.subject = args.subject;
+	// 		if (args.html) body.html = args.html;
 
-			return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: '/conversations/messages', body }, env);
-		},
-	},
+	// 		return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: '/conversations/messages', body }, env);
+	// 	},
+	// },
 ];
 
 /**
@@ -573,42 +579,43 @@ const opportunitiesTools: Tool[] = [
 			);
 		},
 	},
-	{
-		name: 'opportunities_update-opportunity',
-		description: `Update an existing opportunity. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				opportunityId: { type: 'string', description: 'The opportunity ID' },
-				name: { type: 'string', description: 'Opportunity name' },
-				status: {
-					type: 'string',
-					enum: ['open', 'won', 'lost', 'abandoned'],
-					description: 'Opportunity status',
-				},
-				stageId: { type: 'string', description: 'Pipeline stage ID' },
-				monetaryValue: { type: 'number', description: 'Deal value' },
-				assignedTo: { type: 'string', description: 'User ID to assign' },
-			},
-			required: ['opportunityId'],
-		},
-		handler: async (args, env) => {
-			const opportunityId = args.opportunityId as string;
-			const body: Record<string, unknown> = {};
-			if (args.name) body.name = args.name;
-			if (args.status) body.status = args.status;
-			if (args.stageId) body.pipelineStageId = args.stageId;
-			if (args.monetaryValue !== undefined) body.monetaryValue = args.monetaryValue;
-			if (args.assignedTo) body.assignedTo = args.assignedTo;
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'opportunities_update-opportunity',
+	// 	description: `Update an existing opportunity. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			opportunityId: { type: 'string', description: 'The opportunity ID' },
+	// 			name: { type: 'string', description: 'Opportunity name' },
+	// 			status: {
+	// 				type: 'string',
+	// 				enum: ['open', 'won', 'lost', 'abandoned'],
+	// 				description: 'Opportunity status',
+	// 			},
+	// 			stageId: { type: 'string', description: 'Pipeline stage ID' },
+	// 			monetaryValue: { type: 'number', description: 'Deal value' },
+	// 			assignedTo: { type: 'string', description: 'User ID to assign' },
+	// 		},
+	// 		required: ['opportunityId'],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const opportunityId = args.opportunityId as string;
+	// 		const body: Record<string, unknown> = {};
+	// 		if (args.name) body.name = args.name;
+	// 		if (args.status) body.status = args.status;
+	// 		if (args.stageId) body.pipelineStageId = args.stageId;
+	// 		if (args.monetaryValue !== undefined) body.monetaryValue = args.monetaryValue;
+	// 		if (args.assignedTo) body.assignedTo = args.assignedTo;
 
-			return executeHighLevelTool(
-				{ clientName: args.clientName as string, locationId: args.locationId as string },
-				{ method: 'PUT', endpoint: `/opportunities/${opportunityId}`, body },
-				env
-			);
-		},
-	},
+	// 		return executeHighLevelTool(
+	// 			{ clientName: args.clientName as string, locationId: args.locationId as string },
+	// 			{ method: 'PUT', endpoint: `/opportunities/${opportunityId}`, body },
+	// 			env
+	// 		);
+	// 	},
+	// },
 	{
 		name: 'opportunities_get-pipelines',
 		description: `Get all pipelines for a location. ${CLIENT_ID_NOTE}`,
@@ -808,83 +815,85 @@ const blogsTools: Tool[] = [
 			);
 		},
 	},
-	{
-		name: 'blogs_create-blog-post',
-		description: `Create a new blog post. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				blogId: { type: 'string', description: 'The blog ID to create the post in' },
-				title: { type: 'string', description: 'Post title' },
-				content: { type: 'string', description: 'Post content (HTML)' },
-				slug: { type: 'string', description: 'URL slug' },
-				status: {
-					type: 'string',
-					enum: ['draft', 'published'],
-					description: 'Post status',
-				},
-				authorId: { type: 'string', description: 'Author ID' },
-				categoryIds: {
-					type: 'array',
-					items: { type: 'string' },
-					description: 'Category IDs',
-				},
-			},
-			required: ['blogId', 'title', 'content'],
-		},
-		handler: async (args, env) => {
-			const blogId = args.blogId as string;
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			const body: Record<string, unknown> = {
-				locationId: context.locationId,
-				title: args.title,
-				content: args.content,
-			};
-			if (args.slug) body.slug = args.slug;
-			if (args.status) body.status = args.status;
-			if (args.authorId) body.authorId = args.authorId;
-			if (args.categoryIds) body.categoryIds = args.categoryIds;
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'blogs_create-blog-post',
+	// 	description: `Create a new blog post. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			blogId: { type: 'string', description: 'The blog ID to create the post in' },
+	// 			title: { type: 'string', description: 'Post title' },
+	// 			content: { type: 'string', description: 'Post content (HTML)' },
+	// 			slug: { type: 'string', description: 'URL slug' },
+	// 			status: {
+	// 				type: 'string',
+	// 				enum: ['draft', 'published'],
+	// 				description: 'Post status',
+	// 			},
+	// 			authorId: { type: 'string', description: 'Author ID' },
+	// 			categoryIds: {
+	// 				type: 'array',
+	// 				items: { type: 'string' },
+	// 				description: 'Category IDs',
+	// 			},
+	// 		},
+	// 		required: ['blogId', 'title', 'content'],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const blogId = args.blogId as string;
+	// 		const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
+	// 		const body: Record<string, unknown> = {
+	// 			locationId: context.locationId,
+	// 			title: args.title,
+	// 			content: args.content,
+	// 		};
+	// 		if (args.slug) body.slug = args.slug;
+	// 		if (args.status) body.status = args.status;
+	// 		if (args.authorId) body.authorId = args.authorId;
+	// 		if (args.categoryIds) body.categoryIds = args.categoryIds;
 
-			return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: `/blogs/${blogId}/posts`, body }, env);
-		},
-	},
-	{
-		name: 'blogs_update-blog-post',
-		description: `Update an existing blog post. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				blogId: { type: 'string', description: 'The blog ID' },
-				postId: { type: 'string', description: 'The post ID' },
-				title: { type: 'string', description: 'Post title' },
-				content: { type: 'string', description: 'Post content (HTML)' },
-				slug: { type: 'string', description: 'URL slug' },
-				status: {
-					type: 'string',
-					enum: ['draft', 'published'],
-					description: 'Post status',
-				},
-			},
-			required: ['blogId', 'postId'],
-		},
-		handler: async (args, env) => {
-			const blogId = args.blogId as string;
-			const postId = args.postId as string;
-			const body: Record<string, unknown> = {};
-			if (args.title) body.title = args.title;
-			if (args.content) body.content = args.content;
-			if (args.slug) body.slug = args.slug;
-			if (args.status) body.status = args.status;
+	// 		return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: `/blogs/${blogId}/posts`, body }, env);
+	// 	},
+	// },
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'blogs_update-blog-post',
+	// 	description: `Update an existing blog post. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			blogId: { type: 'string', description: 'The blog ID' },
+	// 			postId: { type: 'string', description: 'The post ID' },
+	// 			title: { type: 'string', description: 'Post title' },
+	// 			content: { type: 'string', description: 'Post content (HTML)' },
+	// 			slug: { type: 'string', description: 'URL slug' },
+	// 			status: {
+	// 				type: 'string',
+	// 				enum: ['draft', 'published'],
+	// 				description: 'Post status',
+	// 			},
+	// 		},
+	// 		required: ['blogId', 'postId'],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const blogId = args.blogId as string;
+	// 		const postId = args.postId as string;
+	// 		const body: Record<string, unknown> = {};
+	// 		if (args.title) body.title = args.title;
+	// 		if (args.content) body.content = args.content;
+	// 		if (args.slug) body.slug = args.slug;
+	// 		if (args.status) body.status = args.status;
 
-			return executeHighLevelTool(
-				{ clientName: args.clientName as string, locationId: args.locationId as string },
-				{ method: 'PUT', endpoint: `/blogs/${blogId}/posts/${postId}`, body },
-				env
-			);
-		},
-	},
+	// 		return executeHighLevelTool(
+	// 			{ clientName: args.clientName as string, locationId: args.locationId as string },
+	// 			{ method: 'PUT', endpoint: `/blogs/${blogId}/posts/${postId}`, body },
+	// 			env
+	// 		);
+	// 	},
+	// },
 	{
 		name: 'blogs_check-url-slug-exists',
 		description: `Check if a blog URL slug already exists. ${CLIENT_ID_NOTE}`,
@@ -970,36 +979,37 @@ const emailsTools: Tool[] = [
 			return executeHighLevelTool({ locationId: context.locationId }, { method: 'GET', endpoint: `/locations/${context.locationId}/templates` }, env);
 		},
 	},
-	{
-		name: 'emails_create-template',
-		description: `Create a new email template. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				name: { type: 'string', description: 'Template name' },
-				subject: { type: 'string', description: 'Email subject line' },
-				body: { type: 'string', description: 'Email body (HTML)' },
-			},
-			required: ['name', 'subject', 'body'],
-		},
-		handler: async (args, env) => {
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
-				{
-					method: 'POST',
-					endpoint: `/locations/${context.locationId}/templates`,
-					body: {
-						name: args.name,
-						subject: args.subject,
-						body: args.body,
-					},
-				},
-				env
-			);
-		},
-	},
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'emails_create-template',
+	// 	description: `Create a new email template. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			name: { type: 'string', description: 'Template name' },
+	// 			subject: { type: 'string', description: 'Email subject line' },
+	// 			body: { type: 'string', description: 'Email body (HTML)' },
+	// 		},
+	// 		required: ['name', 'subject', 'body'],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
+	// 		return executeHighLevelTool(
+	// 			{ locationId: context.locationId },
+	// 			{
+	// 				method: 'POST',
+	// 				endpoint: `/locations/${context.locationId}/templates`,
+	// 				body: {
+	// 					name: args.name,
+	// 					subject: args.subject,
+	// 					body: args.body,
+	// 				},
+	// 			},
+	// 			env
+	// 		);
+	// 	},
+	// },
 ];
 
 /**
@@ -1061,41 +1071,42 @@ const socialMediaTools: Tool[] = [
 			);
 		},
 	},
-	{
-		name: 'socialmediaposting_create-post',
-		description: `Create a social media post. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				accountIds: {
-					type: 'array',
-					items: { type: 'string' },
-					description: 'Social media account IDs to post to',
-				},
-				content: { type: 'string', description: 'Post content/caption' },
-				mediaUrls: {
-					type: 'array',
-					items: { type: 'string' },
-					description: 'Media URLs to attach',
-				},
-				scheduleTime: { type: 'string', description: 'Schedule time in ISO format (optional, posts immediately if not set)' },
-			},
-			required: ['accountIds', 'content'],
-		},
-		handler: async (args, env) => {
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			const body: Record<string, unknown> = {
-				locationId: context.locationId,
-				accountIds: args.accountIds,
-				content: args.content,
-			};
-			if (args.mediaUrls) body.mediaUrls = args.mediaUrls;
-			if (args.scheduleTime) body.scheduleTime = args.scheduleTime;
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'socialmediaposting_create-post',
+	// 	description: `Create a social media post. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			accountIds: {
+	// 				type: 'array',
+	// 				items: { type: 'string' },
+	// 				description: 'Social media account IDs to post to',
+	// 			},
+	// 			content: { type: 'string', description: 'Post content/caption' },
+	// 			mediaUrls: {
+	// 				type: 'array',
+	// 				items: { type: 'string' },
+	// 				description: 'Media URLs to attach',
+	// 			},
+	// 			scheduleTime: { type: 'string', description: 'Schedule time in ISO format (optional, posts immediately if not set)' },
+	// 		},
+	// 		required: ['accountIds', 'content'],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
+	// 		const body: Record<string, unknown> = {
+	// 			locationId: context.locationId,
+	// 			accountIds: args.accountIds,
+	// 			content: args.content,
+	// 		};
+	// 		if (args.mediaUrls) body.mediaUrls = args.mediaUrls;
+	// 		if (args.scheduleTime) body.scheduleTime = args.scheduleTime;
 
-			return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: '/social-media-posting/post', body }, env);
-		},
-	},
+	// 		return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: '/social-media-posting/post', body }, env);
+	// 	},
+	// },
 	{
 		name: 'socialmediaposting_get-post',
 		description: `Get a social media post by ID. ${CLIENT_ID_NOTE}`,
@@ -1145,32 +1156,33 @@ const socialMediaTools: Tool[] = [
 			);
 		},
 	},
-	{
-		name: 'socialmediaposting_edit-post',
-		description: `Edit an existing social media post. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				postId: { type: 'string', description: 'The post ID' },
-				content: { type: 'string', description: 'Updated post content' },
-				scheduleTime: { type: 'string', description: 'New schedule time in ISO format' },
-			},
-			required: ['postId'],
-		},
-		handler: async (args, env) => {
-			const postId = args.postId as string;
-			const body: Record<string, unknown> = {};
-			if (args.content) body.content = args.content;
-			if (args.scheduleTime) body.scheduleTime = args.scheduleTime;
+	// DISABLED: Write operation - uncomment to enable
+	// {
+	// 	name: 'socialmediaposting_edit-post',
+	// 	description: `Edit an existing social media post. ${CLIENT_ID_NOTE}`,
+	// 	inputSchema: {
+	// 		type: 'object',
+	// 		properties: {
+	// 			...CLIENT_IDENTIFIER_PROPERTIES,
+	// 			postId: { type: 'string', description: 'The post ID' },
+	// 			content: { type: 'string', description: 'Updated post content' },
+	// 			scheduleTime: { type: 'string', description: 'New schedule time in ISO format' },
+	// 		},
+	// 		required: ['postId'],
+	// 	},
+	// 	handler: async (args, env) => {
+	// 		const postId = args.postId as string;
+	// 		const body: Record<string, unknown> = {};
+	// 		if (args.content) body.content = args.content;
+	// 		if (args.scheduleTime) body.scheduleTime = args.scheduleTime;
 
-			return executeHighLevelTool(
-				{ clientName: args.clientName as string, locationId: args.locationId as string },
-				{ method: 'PUT', endpoint: `/social-media-posting/post/${postId}`, body },
-				env
-			);
-		},
-	},
+	// 		return executeHighLevelTool(
+	// 			{ clientName: args.clientName as string, locationId: args.locationId as string },
+	// 			{ method: 'PUT', endpoint: `/social-media-posting/post/${postId}`, body },
+	// 			env
+	// 		);
+	// 	},
+	// },
 ];
 
 /**
@@ -1191,10 +1203,33 @@ const utilityTools: Tool[] = [
 		handler: async () => {
 			const tokenStats = getTokenCacheStats();
 			const clientStats = getClientCacheStats();
-			return createSuccessResult({
-				tokenCache: tokenStats,
-				clientCache: clientStats,
-			});
+
+			// Format cache stats in human-readable format
+			const lines: string[] = ['Cache Statistics:'];
+
+			lines.push(`\nToken Cache:`);
+			lines.push(`  Cached tokens: ${tokenStats.size}`);
+			if (tokenStats.entries.length > 0) {
+				tokenStats.entries.forEach((entry) => {
+					lines.push(`  - Location ${entry.locationId}: expires in ${entry.expiresIn}s`);
+				});
+			} else {
+				lines.push(`  (empty)`);
+			}
+
+			lines.push(`\nClient Mapping Cache:`);
+			lines.push(`  Cached mappings: ${clientStats.size}`);
+			if (clientStats.entries.length > 0) {
+				clientStats.entries.forEach((entry) => {
+					lines.push(`  - "${entry.clientName}" -> ${entry.locationId}: expires in ${entry.expiresIn}s`);
+				});
+			} else {
+				lines.push(`  (empty)`);
+			}
+
+			return {
+				content: [{ type: 'text' as const, text: lines.join('\n') }],
+			};
 		},
 	},
 	{
@@ -1212,15 +1247,37 @@ const utilityTools: Tool[] = [
 				const { data, error } = await supabase.from('master_clients').select('client_name, location_id').order('client_name');
 
 				if (error) {
-					return createErrorResult(`Failed to fetch clients: ${error.message}`);
+					return createErrorResult(`Unable to fetch client list. Database error: ${error.message}`);
 				}
 
-				return createSuccessResult({
-					clients: data || [],
-					count: data?.length || 0,
+				const clients = data || [];
+
+				if (clients.length === 0) {
+					return {
+						content: [
+							{
+								type: 'text' as const,
+								text: 'No clients configured. Add clients to the master_clients table in Supabase to enable client name lookups.',
+							},
+						],
+					};
+				}
+
+				// Format client list in human-readable format
+				const lines: string[] = [`Available Clients (${clients.length}):`];
+				lines.push('');
+				clients.forEach((client, index) => {
+					lines.push(`${index + 1}. ${client.client_name}`);
+					lines.push(`   Location ID: ${client.location_id}`);
 				});
+				lines.push('');
+				lines.push('Use any client name above with the clientName parameter in tool calls.');
+
+				return {
+					content: [{ type: 'text' as const, text: lines.join('\n') }],
+				};
 			} catch (err) {
-				return createErrorResult(err instanceof Error ? err.message : 'Failed to list clients');
+				return createErrorResult(err instanceof Error ? err.message : 'Unable to retrieve client list. Please try again.');
 			}
 		},
 	},
@@ -1228,7 +1285,9 @@ const utilityTools: Tool[] = [
 
 /**
  * ============================================================================
- * COMBINED TOOLS ARRAY - All 38 tools (36 HighLevel + 2 Utility)
+ * COMBINED TOOLS ARRAY - 26 READ-ONLY tools (24 HighLevel + 2 Utility)
+ * Note: 12 write/update/delete tools are commented out above for safety.
+ * Uncomment them when ready to enable write operations.
  * ============================================================================
  */
 const TOOLS: Tool[] = [

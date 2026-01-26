@@ -57,8 +57,13 @@ export async function resolveLocationId(
 		return resolveClientNameToLocationId(clientName.trim(), env);
 	}
 
-	// Neither provided - error
-	throw new Error('Must provide either clientName or locationId to identify the HighLevel account');
+	// Neither provided - error with helpful guidance
+	throw new Error(
+		'Please specify which client account to use. Provide either:\n' +
+			'  - clientName: The business name (e.g., "ABC Remodeling")\n' +
+			'  - locationId: The HighLevel location ID (e.g., "LN27DIXpeAMiwdjXhDZw")\n\n' +
+			'Use the list_clients tool to see all available client names.'
+	);
 }
 
 /**
@@ -105,12 +110,27 @@ async function resolveClientNameToLocationId(clientName: string, env: HighLevelE
 		if (error.code === 'PGRST116') {
 			// No rows found - get list of available clients for helpful error
 			const availableClients = await getAvailableClientNames(env);
-			const clientList = availableClients.length > 0 ? `Available clients: ${availableClients.join(', ')}` : 'No clients found in database.';
 
-			throw new Error(`Client '${clientName}' not found. ${clientList}`);
+			if (availableClients.length > 0) {
+				const suggestions = findSimilarNames(clientName, availableClients);
+				let errorMsg = `Client "${clientName}" not found.`;
+
+				if (suggestions.length > 0) {
+					errorMsg += `\n\nDid you mean: ${suggestions.join(', ')}?`;
+				}
+
+				errorMsg += `\n\nAvailable clients (${availableClients.length}): ${availableClients.slice(0, 10).join(', ')}`;
+				if (availableClients.length > 10) {
+					errorMsg += `... and ${availableClients.length - 10} more. Use list_clients tool to see all.`;
+				}
+
+				throw new Error(errorMsg);
+			}
+
+			throw new Error(`Client "${clientName}" not found. No clients are configured in the database yet.`);
 		}
 
-		throw new Error(`Failed to look up client: ${error.message}`);
+		throw new Error(`Unable to look up client "${clientName}". Database error: ${error.message}`);
 	}
 
 	const client = data as MasterClientData;
@@ -129,6 +149,45 @@ async function resolveClientNameToLocationId(clientName: string, env: HighLevelE
 	console.log(`Client mapping cached: ${clientName} -> ${client.location_id}, expires in ${cacheTTL / 1000}s`);
 
 	return client.location_id;
+}
+
+/**
+ * Finds similar client names for "did you mean" suggestions
+ * Uses simple substring matching and Levenshtein-like similarity
+ */
+function findSimilarNames(input: string, availableNames: string[]): string[] {
+	const inputLower = input.toLowerCase();
+	const suggestions: Array<{ name: string; score: number }> = [];
+
+	for (const name of availableNames) {
+		const nameLower = name.toLowerCase();
+
+		// Check for substring match
+		if (nameLower.includes(inputLower) || inputLower.includes(nameLower)) {
+			suggestions.push({ name, score: 3 });
+			continue;
+		}
+
+		// Check for word overlap
+		const inputWords = inputLower.split(/\s+/);
+		const nameWords = nameLower.split(/\s+/);
+		const commonWords = inputWords.filter((w) => nameWords.some((nw) => nw.includes(w) || w.includes(nw)));
+		if (commonWords.length > 0) {
+			suggestions.push({ name, score: 2 });
+			continue;
+		}
+
+		// Check for similar starting characters
+		if (nameLower.startsWith(inputLower.substring(0, 3)) || inputLower.startsWith(nameLower.substring(0, 3))) {
+			suggestions.push({ name, score: 1 });
+		}
+	}
+
+	// Sort by score (highest first) and return top 3
+	return suggestions
+		.sort((a, b) => b.score - a.score)
+		.slice(0, 3)
+		.map((s) => s.name);
 }
 
 /**
