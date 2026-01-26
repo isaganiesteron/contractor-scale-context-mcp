@@ -52,21 +52,8 @@ export async function getAccessToken(
 	companyId: string | null;
 	locationName: string | null;
 }> {
-	const now = Date.now();
-	const cacheTTL = getTokenCacheTTL(env);
-
-	// Check cache first
-	const cached = tokenCache.get(locationId);
-	if (cached && cached.expiresAt > now) {
-		console.log(`Token cache hit for location: ${locationId}`);
-		return {
-			accessToken: cached.accessToken,
-			companyId: cached.companyId,
-			locationName: cached.locationName,
-		};
-	}
-
-	console.log(`Token cache miss for location: ${locationId}, fetching from Supabase`);
+	// CACHE DISABLED - Always fetch from Supabase
+	console.log(`Token cache disabled - fetching from Supabase for location: ${locationId}`);
 
 	// Fetch from Supabase
 	const supabase = getSupabaseClient(env);
@@ -107,16 +94,7 @@ export async function getAccessToken(
 		);
 	}
 
-	// Cache the token
-	const cachedEntry: CachedToken = {
-		accessToken: location.access_token,
-		companyId: location.company_id,
-		locationName: location.location_name,
-		expiresAt: now + cacheTTL,
-	};
-
-	tokenCache.set(locationId, cachedEntry);
-	console.log(`Token cached for location: ${locationId}, expires in ${cacheTTL / 1000}s`);
+	// CACHE DISABLED - Not storing token in cache
 
 	return {
 		accessToken: location.access_token,

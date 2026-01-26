@@ -28,7 +28,7 @@ export { getAccessToken, clearTokenCache, getTokenCacheStats } from './token-man
 export { resolveLocationId, clearClientCache, getClientCacheStats } from './client-resolver';
 
 // HighLevel API Client
-export { resolveClientContext, makeHighLevelRequest, executeHighLevelTool, createSuccessResult, createErrorResult } from './highlevel-client';
+export { resolveClientContext, makeHighLevelRequest, executeHighLevelTool, createSuccessResult, createErrorResult, fetchAllPages } from './highlevel-client';
 
 // Response Formatter
 export { formatResponse } from './response-formatter';

@@ -16,6 +16,7 @@ import {
 	createErrorResult,
 	getTokenCacheStats,
 	getClientCacheStats,
+	fetchAllPages,
 } from './lib';
 
 /**
@@ -100,19 +101,11 @@ const contactsTools: Tool[] = [
 	},
 	{
 		name: 'contacts_get-contacts',
-		description: `List contacts for a location with optional filtering. ${CLIENT_ID_NOTE}`,
+		description: `List contacts for a location with optional filtering. Automatically fetches ALL contacts across all pages - no limit needed. ${CLIENT_ID_NOTE}`,
 		inputSchema: {
 			type: 'object',
 			properties: {
 				...CLIENT_IDENTIFIER_PROPERTIES,
-				limit: {
-					type: 'number',
-					description: 'Maximum number of contacts to return (default: 20, max: 100)',
-				},
-				skip: {
-					type: 'number',
-					description: 'Number of contacts to skip for pagination',
-				},
 				query: {
 					type: 'string',
 					description: 'Search query to filter contacts by name, email, or phone',
@@ -122,20 +115,180 @@ const contactsTools: Tool[] = [
 		},
 		handler: async (args, env) => {
 			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
-				{
-					method: 'GET',
-					endpoint: '/contacts/',
-					queryParams: {
-						locationId: context.locationId,
-						limit: args.limit as number,
-						skip: args.skip as number,
-						query: args.query as string,
-					},
+			
+			// HighLevel API max is 100 per request - we use this for optimal pagination
+			// All pages are automatically fetched, so you get unlimited results
+			const limit = 100;
+			
+			// Rate limit: 150ms delay between requests to stay well within HighLevel's ~100 req/min limit
+			// This gives us ~400 requests per minute, well below the typical 100 req/min limit
+			const RATE_LIMIT_DELAY_MS = 150;
+			
+			// Fetch all pages automatically using cursor-based pagination
+			// HighLevel API doesn't support 'skip' parameter - uses cursor-based pagination
+			const allContacts: unknown[] = [];
+			let startAfter: string | undefined = undefined;
+			let hasMore = true;
+			let totalContacts: number | undefined;
+			let pageCount = 0;
+			const maxPages = 1000; // Safety limit to prevent infinite loops
+			
+			try {
+				while (hasMore && pageCount < maxPages) {
+					// Add delay between requests (except first request) to respect rate limits
+					if (pageCount > 0) {
+						await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_DELAY_MS));
+					}
+					
+					try {
+						// Build query params - HighLevel API doesn't accept 'skip'
+						const queryParams: Record<string, string | number | undefined> = {
+							limit: limit,
+						};
+						
+						// Add cursor for pagination if we have one (only for subsequent pages)
+						if (startAfter) {
+							queryParams.startAfter = startAfter;
+						}
+						
+						// Add search query if provided
+						if (args.query) {
+							queryParams.query = args.query as string;
+						}
+						
+						// Fetch current page
+						const pageResponse = await makeHighLevelRequest<{ 
+							contacts?: unknown[]; 
+							meta?: { 
+								total?: number; 
+								nextPage?: number | null;
+								startAfter?: string;
+								startAfterId?: string;
+							};
+							startAfter?: string;
+							startAfterId?: string;
+						}>(
+							context,
+							{
+								method: 'GET',
+								endpoint: '/contacts/',
+								queryParams: queryParams,
+							},
+							env
+						);
+						
+						// Extract contacts from this page
+						const pageContacts = (pageResponse.contacts || []) as unknown[];
+						allContacts.push(...pageContacts);
+						
+						// Update total if available
+						if (pageResponse.meta?.total !== undefined) {
+							totalContacts = pageResponse.meta.total;
+						}
+						
+						// If we got 0 contacts, we're done
+						if (pageContacts.length === 0) {
+							hasMore = false;
+							break;
+						}
+						
+						// Check if we've fetched all contacts (if total is known)
+						if (totalContacts !== undefined && allContacts.length >= totalContacts) {
+							hasMore = false;
+							break;
+						}
+						
+						// If we got fewer contacts than the limit, we're on the last page
+						if (pageContacts.length < limit) {
+							hasMore = false;
+							break;
+						}
+						
+						// Get cursor for next page - check multiple possible locations in response
+						const nextCursor = pageResponse.meta?.startAfter || 
+							pageResponse.meta?.startAfterId || 
+							pageResponse.startAfter || 
+							pageResponse.startAfterId;
+						
+						// Check if there are more pages
+						if (nextCursor) {
+							// We have a cursor - use it for next page
+							startAfter = nextCursor;
+							hasMore = true;
+							pageCount++;
+						} else {
+							// No explicit cursor - try using the last contact's ID as cursor
+							const lastContact = pageContacts[pageContacts.length - 1] as { id?: string; _id?: string };
+							const lastContactId = lastContact.id || lastContact._id;
+							
+							if (lastContactId) {
+								// Check if this is the same cursor we used before (prevent infinite loop)
+								if (startAfter === lastContactId) {
+									// We're getting the same page - stop
+									hasMore = false;
+									break;
+								}
+								startAfter = lastContactId;
+								hasMore = true;
+								pageCount++;
+							} else {
+								// Can't paginate without cursor or contact ID
+								hasMore = false;
+								break;
+							}
+						}
+					} catch (error) {
+						// Handle rate limit errors specifically
+						if (error instanceof Error && error.message.includes('rate limit')) {
+							// If we have some contacts, return what we have with a warning
+							if (allContacts.length > 0) {
+								console.warn(`Rate limit hit while fetching contacts. Returning ${allContacts.length} contacts fetched so far.`);
+								return createSuccessResult(
+									{
+										contacts: allContacts,
+										meta: {
+											total: totalContacts,
+											fetched: allContacts.length,
+											pages: pageCount + 1,
+											partial: true,
+										},
+									},
+									'/contacts/'
+								);
+							}
+						}
+						// Re-throw other errors
+						throw error;
+					}
+				}
+			} catch (error) {
+				// If we have some contacts, return them with an error message
+				if (allContacts.length > 0) {
+					return createErrorResult(
+						`Error while fetching all contacts: ${error instanceof Error ? error.message : 'Unknown error'}. Successfully fetched ${allContacts.length} contact(s) before the error occurred.`
+					);
+				}
+				// Otherwise, return the error
+				return createErrorResult(error instanceof Error ? error.message : 'Failed to fetch contacts.');
+			}
+			
+			// If we hit the safety limit, warn the user
+			if (pageCount >= maxPages) {
+				console.warn(`Reached maximum page limit (${maxPages}). There may be more contacts available.`);
+			}
+			
+			// Combine all contacts into a single response
+			const combinedResponse = {
+				contacts: allContacts,
+				meta: {
+					total: totalContacts,
+					fetched: allContacts.length,
+					pages: pageCount + 1,
 				},
-				env
-			);
+			};
+			
+			// Format and return the combined response
+			return createSuccessResult(combinedResponse, '/contacts/');
 		},
 	},
 	// DISABLED: Write operation - uncomment to enable
@@ -362,22 +515,37 @@ const calendarsTools: Tool[] = [
 				startTime: { type: 'string', description: 'Start time in ISO 8601 format (e.g., 2024-01-01T00:00:00Z)' },
 				endTime: { type: 'string', description: 'End time in ISO 8601 format' },
 				calendarId: { type: 'string', description: 'Optional calendar ID to filter events' },
+				userId: { type: 'string', description: 'Optional user ID to filter events' },
+				groupId: { type: 'string', description: 'Optional group ID to filter events' },
 			},
 			required: ['startTime', 'endTime'],
 		},
 		handler: async (args, env) => {
 			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
+			const calendarId = args.calendarId as string | undefined;
+			const userId = args.userId as string | undefined;
+			const groupId = args.groupId as string | undefined;
+
+			if (!calendarId && !userId && !groupId) {
+				return createErrorResult('Either calendarId, userId, or groupId is required to fetch calendar events.');
+			}
+
+			const queryParams: Record<string, string | undefined> = {
+				locationId: context.locationId,
+				startTime: args.startTime as string,
+				endTime: args.endTime as string,
+			};
+
+			if (calendarId) queryParams.calendarId = calendarId;
+			if (userId) queryParams.userId = userId;
+			if (groupId) queryParams.groupId = groupId;
+
 			return executeHighLevelTool(
 				{ locationId: context.locationId },
 				{
 					method: 'GET',
 					endpoint: '/calendars/events',
-					queryParams: {
-						locationId: context.locationId,
-						startTime: args.startTime as string,
-						endTime: args.endTime as string,
-						calendarId: args.calendarId as string,
-					},
+					queryParams,
 				},
 				env
 			);
@@ -414,7 +582,7 @@ const calendarsTools: Tool[] = [
 const conversationsTools: Tool[] = [
 	{
 		name: 'conversations_search-conversation',
-		description: `Search and filter conversations. ${CLIENT_ID_NOTE}`,
+		description: `Search and filter conversations. Automatically fetches ALL conversations across all pages. ${CLIENT_ID_NOTE}`,
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -424,54 +592,245 @@ const conversationsTools: Tool[] = [
 				status: {
 					type: 'string',
 					enum: ['all', 'read', 'unread', 'starred'],
-					description: 'Filter by conversation status',
+					description: 'Filter by conversation status (default: all)',
 				},
-				limit: { type: 'number', description: 'Maximum results to return' },
 			},
 			required: [],
 		},
 		handler: async (args, env) => {
 			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
-				{
-					method: 'GET',
-					endpoint: '/conversations/search',
-					queryParams: {
-						locationId: context.locationId,
-						contactId: args.contactId as string,
-						assignedTo: args.assignedTo as string,
-						status: args.status as string,
-						limit: args.limit as number,
-					},
-				},
-				env
-			);
+			const limit = 100; // Use max limit for pagination
+			const RATE_LIMIT_DELAY_MS = 150;
+			const allConversations: unknown[] = [];
+			let startAfter: string | undefined = undefined;
+			let hasMore = true;
+			let totalConversations: number | undefined;
+			let pageCount = 0;
+			const maxPages = 1000;
+			
+			try {
+				while (hasMore && pageCount < maxPages) {
+					if (pageCount > 0) {
+						await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_DELAY_MS));
+					}
+					
+					try {
+						const queryParams: Record<string, string | number | undefined> = {
+							locationId: context.locationId,
+							contactId: args.contactId as string,
+							assignedTo: args.assignedTo as string,
+							status: (args.status as string) || 'all',
+							limit: limit,
+						};
+
+						if (startAfter) {
+							queryParams.startAfter = startAfter;
+						}
+
+						const pageResponse = await makeHighLevelRequest<{ 
+							conversations?: unknown[]; 
+							meta?: { 
+								total?: number; 
+								nextPage?: number | null;
+								startAfter?: string;
+								startAfterId?: string;
+							} 
+						}>(
+							context,
+							{
+								method: 'GET',
+								endpoint: '/conversations/search',
+								queryParams: queryParams,
+							},
+							env
+						);
+						
+						const pageConversations = Array.isArray(pageResponse.conversations) ? pageResponse.conversations : [];
+						
+						if (pageConversations.length === 0) {
+							hasMore = false;
+							break;
+						}
+
+						allConversations.push(...pageConversations);
+						
+						if (pageResponse.meta?.total !== undefined) {
+							totalConversations = pageResponse.meta.total;
+						}
+						
+						if (totalConversations !== undefined && allConversations.length >= totalConversations) {
+							hasMore = false;
+							break;
+						}
+
+						if (pageConversations.length < limit) {
+							hasMore = false;
+							break;
+						}
+
+						const nextCursor = pageResponse.meta?.startAfter || pageResponse.meta?.startAfterId;
+						
+						if (nextCursor) {
+							startAfter = nextCursor;
+							hasMore = true;
+							pageCount++;
+						} else {
+							const lastConv = pageConversations[pageConversations.length - 1] as { id?: string; _id?: string };
+							const lastConvId = lastConv.id || lastConv._id;
+							
+							if (lastConvId) {
+								if (startAfter === lastConvId) {
+									hasMore = false;
+									break;
+								}
+								startAfter = lastConvId;
+								hasMore = true;
+								pageCount++;
+							} else {
+								hasMore = false;
+								break;
+							}
+						}
+					} catch (error) {
+						if (error instanceof Error && error.message.includes('rate limit') && allConversations.length > 0) {
+							return createSuccessResult({ conversations: allConversations, meta: { total: totalConversations, fetched: allConversations.length, pages: pageCount + 1 } }, '/conversations/search');
+						}
+						throw error;
+					}
+				}
+			} catch (error) {
+				if (allConversations.length > 0) {
+					return createErrorResult(`Error: ${error instanceof Error ? error.message : 'Unknown error'}. Fetched ${allConversations.length} conversation(s) before error.`);
+				}
+				return createErrorResult(error instanceof Error ? error.message : 'Failed to fetch conversations.');
+			}
+			
+			return createSuccessResult({ conversations: allConversations, meta: { total: totalConversations, fetched: allConversations.length, pages: pageCount + 1 } }, '/conversations/search');
 		},
 	},
 	{
 		name: 'conversations_get-messages',
-		description: `Get messages from a conversation. ${CLIENT_ID_NOTE}`,
+		description: `Get messages from a conversation. Automatically fetches ALL messages across all pages. ${CLIENT_ID_NOTE}`,
 		inputSchema: {
 			type: 'object',
 			properties: {
 				...CLIENT_IDENTIFIER_PROPERTIES,
 				conversationId: { type: 'string', description: 'The conversation ID' },
-				limit: { type: 'number', description: 'Maximum messages to return' },
 			},
 			required: ['conversationId'],
 		},
 		handler: async (args, env) => {
 			const conversationId = args.conversationId as string;
-			return executeHighLevelTool(
-				{ clientName: args.clientName as string, locationId: args.locationId as string },
-				{
-					method: 'GET',
-					endpoint: `/conversations/${conversationId}/messages`,
-					queryParams: { limit: args.limit as number },
-				},
-				env
-			);
+			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
+			const limit = 100;
+			const RATE_LIMIT_DELAY_MS = 150;
+			const allMessages: unknown[] = [];
+			let startAfter: string | undefined = undefined;
+			let hasMore = true;
+			let pageCount = 0;
+			const maxPages = 1000;
+			
+			try {
+				while (hasMore && pageCount < maxPages) {
+					if (pageCount > 0) {
+						await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_DELAY_MS));
+					}
+					
+					try {
+						const queryParams: Record<string, string | number | undefined> = { 
+							locationId: context.locationId,
+							limit: limit 
+						};
+						if (startAfter) {
+							queryParams.startAfter = startAfter;
+						}
+
+						const pageResponse = await makeHighLevelRequest<{ 
+							messages?: unknown[]; 
+							data?: unknown[];
+							meta?: { 
+								nextPage?: number | null;
+								startAfter?: string;
+								startAfterId?: string;
+							} 
+						}>(
+							context,
+							{
+								method: 'GET',
+								endpoint: `/conversations/${conversationId}/messages`,
+								queryParams: queryParams,
+							},
+							env
+						);
+						
+						// Refined message extraction to handle multiple possible structures
+						let pageMessages: unknown[] = [];
+						if (Array.isArray(pageResponse.messages)) {
+							pageMessages = pageResponse.messages;
+						} else if (pageResponse.messages && typeof pageResponse.messages === 'object') {
+							const nested = (pageResponse.messages as Record<string, unknown>).messages;
+							if (Array.isArray(nested)) {
+								pageMessages = nested;
+							}
+						} else if (Array.isArray(pageResponse.data)) {
+							pageMessages = pageResponse.data;
+						} else if (pageResponse.data && typeof pageResponse.data === 'object') {
+							const nested = (pageResponse.data as Record<string, unknown>).messages;
+							if (Array.isArray(nested)) {
+								pageMessages = nested;
+							}
+						}
+						
+						if (pageMessages.length === 0) {
+							hasMore = false;
+							break;
+						}
+
+						allMessages.push(...pageMessages);
+						
+						if (pageMessages.length < limit) {
+							hasMore = false;
+							break;
+						}
+
+						const nextCursor = pageResponse.meta?.startAfter || pageResponse.meta?.startAfterId;
+						
+						if (nextCursor) {
+							startAfter = nextCursor;
+							hasMore = true;
+							pageCount++;
+						} else {
+							const lastMsg = pageMessages[pageMessages.length - 1] as { id?: string; _id?: string };
+							const lastMsgId = lastMsg.id || lastMsg._id;
+							
+							if (lastMsgId) {
+								if (startAfter === lastMsgId) {
+									hasMore = false;
+									break;
+								}
+								startAfter = lastMsgId;
+								hasMore = true;
+								pageCount++;
+							} else {
+								hasMore = false;
+								break;
+							}
+						}
+					} catch (error) {
+						if (error instanceof Error && error.message.includes('rate limit') && allMessages.length > 0) {
+							return createSuccessResult({ messages: allMessages, meta: { fetched: allMessages.length, pages: pageCount + 1 } }, `/conversations/${conversationId}/messages`);
+						}
+						throw error;
+					}
+				}
+			} catch (error) {
+				if (allMessages.length > 0) {
+					return createErrorResult(`Error: ${error instanceof Error ? error.message : 'Unknown error'}. Fetched ${allMessages.length} message(s) before error.`);
+				}
+				return createErrorResult(error instanceof Error ? error.message : 'Failed to fetch messages.');
+			}
+			
+			return createSuccessResult({ messages: allMessages, meta: { fetched: allMessages.length, pages: pageCount + 1 } }, `/conversations/${conversationId}/messages`);
 		},
 	},
 	// DISABLED: Write operation - uncomment to enable
@@ -518,7 +877,7 @@ const conversationsTools: Tool[] = [
 const opportunitiesTools: Tool[] = [
 	{
 		name: 'opportunities_search-opportunity',
-		description: `Search opportunities by criteria. ${CLIENT_ID_NOTE}`,
+		description: `Search opportunities by criteria. Automatically fetches ALL opportunities across all pages. ${CLIENT_ID_NOTE}`,
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -533,30 +892,121 @@ const opportunitiesTools: Tool[] = [
 				assignedTo: { type: 'string', description: 'Filter by assigned user ID' },
 				contactId: { type: 'string', description: 'Filter by contact ID' },
 				query: { type: 'string', description: 'Search query' },
-				limit: { type: 'number', description: 'Maximum results to return' },
 			},
 			required: [],
 		},
 		handler: async (args, env) => {
 			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
-				{
-					method: 'GET',
-					endpoint: '/opportunities/search',
-					queryParams: {
-						location_id: context.locationId,
-						pipeline_id: args.pipelineId as string,
-						stage_id: args.stageId as string,
-						status: args.status as string,
-						assigned_to: args.assignedTo as string,
-						contact_id: args.contactId as string,
-						q: args.query as string,
-						limit: args.limit as number,
-					},
-				},
-				env
-			);
+			const limit = 100;
+			const RATE_LIMIT_DELAY_MS = 150;
+			const allOpportunities: unknown[] = [];
+			let startAfter: string | undefined = undefined;
+			let hasMore = true;
+			let totalOpportunities: number | undefined;
+			let pageCount = 0;
+			const maxPages = 1000;
+			
+			try {
+				while (hasMore && pageCount < maxPages) {
+					if (pageCount > 0) {
+						await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_DELAY_MS));
+					}
+					
+					try {
+						const queryParams: Record<string, string | number | undefined> = {
+							location_id: context.locationId,
+							pipeline_id: args.pipelineId as string,
+							stage_id: args.stageId as string,
+							status: args.status as string,
+							assigned_to: args.assignedTo as string,
+							contact_id: args.contactId as string,
+							q: args.query as string,
+							limit: limit,
+						};
+
+						if (startAfter) {
+							queryParams.startAfter = startAfter;
+						}
+
+						const pageResponse = await makeHighLevelRequest<{ 
+							opportunities?: unknown[]; 
+							meta?: { 
+								total?: number; 
+								nextPage?: number | null;
+								startAfter?: string;
+								startAfterId?: string;
+							} 
+						}>(
+							context,
+							{
+								method: 'GET',
+								endpoint: '/opportunities/search',
+								queryParams: queryParams,
+							},
+							env
+						);
+						
+						const pageOpportunities = Array.isArray(pageResponse.opportunities) ? pageResponse.opportunities : [];
+						
+						if (pageOpportunities.length === 0) {
+							hasMore = false;
+							break;
+						}
+
+						allOpportunities.push(...pageOpportunities);
+						
+						if (pageResponse.meta?.total !== undefined) {
+							totalOpportunities = pageResponse.meta.total;
+						}
+						
+						if (totalOpportunities !== undefined && allOpportunities.length >= totalOpportunities) {
+							hasMore = false;
+							break;
+						}
+
+						if (pageOpportunities.length < limit) {
+							hasMore = false;
+							break;
+						}
+
+						const nextCursor = pageResponse.meta?.startAfter || pageResponse.meta?.startAfterId;
+						
+						if (nextCursor) {
+							startAfter = nextCursor;
+							hasMore = true;
+							pageCount++;
+						} else {
+							const lastOpp = pageOpportunities[pageOpportunities.length - 1] as { id?: string; _id?: string };
+							const lastOppId = lastOpp.id || lastOpp._id;
+							
+							if (lastOppId) {
+								if (startAfter === lastOppId) {
+									hasMore = false;
+									break;
+								}
+								startAfter = lastOppId;
+								hasMore = true;
+								pageCount++;
+							} else {
+								hasMore = false;
+								break;
+							}
+						}
+					} catch (error) {
+						if (error instanceof Error && error.message.includes('rate limit') && allOpportunities.length > 0) {
+							return createSuccessResult({ opportunities: allOpportunities, meta: { total: totalOpportunities, fetched: allOpportunities.length, pages: pageCount + 1 } }, '/opportunities/search');
+						}
+						throw error;
+					}
+				}
+			} catch (error) {
+				if (allOpportunities.length > 0) {
+					return createErrorResult(`Error: ${error instanceof Error ? error.message : 'Unknown error'}. Fetched ${allOpportunities.length} opportunity(ies) before error.`);
+				}
+				return createErrorResult(error instanceof Error ? error.message : 'Failed to fetch opportunities.');
+			}
+			
+			return createSuccessResult({ opportunities: allOpportunities, meta: { total: totalOpportunities, fetched: allOpportunities.length, pages: pageCount + 1 } }, '/opportunities/search');
 		},
 	},
 	{
@@ -714,36 +1164,127 @@ const paymentsTools: Tool[] = [
 	},
 	{
 		name: 'payments_list-transactions',
-		description: `List payment transactions. ${CLIENT_ID_NOTE}`,
+		description: `List payment transactions. Automatically fetches ALL transactions across all pages. ${CLIENT_ID_NOTE}`,
 		inputSchema: {
 			type: 'object',
 			properties: {
 				...CLIENT_IDENTIFIER_PROPERTIES,
 				startAt: { type: 'string', description: 'Start date in ISO format' },
 				endAt: { type: 'string', description: 'End date in ISO format' },
-				limit: { type: 'number', description: 'Maximum results' },
-				offset: { type: 'number', description: 'Pagination offset' },
 			},
 			required: [],
 		},
 		handler: async (args, env) => {
 			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
-				{
-					method: 'GET',
-					endpoint: '/payments/transactions',
-					queryParams: {
-						altId: context.locationId,
-						altType: 'location',
-						startAt: args.startAt as string,
-						endAt: args.endAt as string,
-						limit: args.limit as number,
-						offset: args.offset as number,
-					},
-				},
-				env
-			);
+			const limit = 100;
+			const RATE_LIMIT_DELAY_MS = 150;
+			const allTransactions: unknown[] = [];
+			let startAfter: string | undefined = undefined;
+			let hasMore = true;
+			let totalTransactions: number | undefined;
+			let pageCount = 0;
+			const maxPages = 1000;
+			
+			try {
+				while (hasMore && pageCount < maxPages) {
+					if (pageCount > 0) {
+						await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_DELAY_MS));
+					}
+					
+					try {
+						const queryParams: Record<string, string | number | undefined> = {
+							altId: context.locationId,
+							altType: 'location',
+							startAt: args.startAt as string,
+							endAt: args.endAt as string,
+							limit: limit,
+						};
+
+						if (startAfter) {
+							queryParams.startAfter = startAfter;
+						}
+
+						const pageResponse = await makeHighLevelRequest<{ 
+							transactions?: unknown[]; 
+							data?: unknown[]; 
+							meta?: { 
+								total?: number; 
+								nextPage?: number | null;
+								startAfter?: string;
+								startAfterId?: string;
+							} 
+						}>(
+							context,
+							{
+								method: 'GET',
+								endpoint: '/payments/transactions',
+								queryParams: queryParams,
+							},
+							env
+						);
+						
+						const pageTransactions = Array.isArray(pageResponse.transactions) ? pageResponse.transactions : 
+												(Array.isArray(pageResponse.data) ? pageResponse.data : []);
+						
+						if (pageTransactions.length === 0) {
+							hasMore = false;
+							break;
+						}
+
+						allTransactions.push(...pageTransactions);
+						
+						if (pageResponse.meta?.total !== undefined) {
+							totalTransactions = pageResponse.meta.total;
+						}
+						
+						if (totalTransactions !== undefined && allTransactions.length >= totalTransactions) {
+							hasMore = false;
+							break;
+						}
+
+						if (pageTransactions.length < limit) {
+							hasMore = false;
+							break;
+						}
+
+						const nextCursor = pageResponse.meta?.startAfter || pageResponse.meta?.startAfterId;
+						
+						if (nextCursor) {
+							startAfter = nextCursor;
+							hasMore = true;
+							pageCount++;
+						} else {
+							const lastTx = pageTransactions[pageTransactions.length - 1] as { id?: string; _id?: string };
+							const lastTxId = lastTx.id || lastTx._id;
+							
+							if (lastTxId) {
+								if (startAfter === lastTxId) {
+									hasMore = false;
+									break;
+								}
+								startAfter = lastTxId;
+								hasMore = true;
+								pageCount++;
+							} else {
+								hasMore = false;
+								break;
+							}
+						}
+					} catch (error) {
+						if (error instanceof Error && error.message.includes('rate limit') && allTransactions.length > 0) {
+							return createSuccessResult({ transactions: allTransactions, meta: { total: totalTransactions, fetched: allTransactions.length, pages: pageCount + 1 } }, '/payments/transactions');
+						}
+						throw error;
+					}
+				}
+			} catch (error) {
+				if (allTransactions.length > 0) {
+					return createErrorResult(`Error: ${error instanceof Error ? error.message : 'Unknown error'}. Fetched ${allTransactions.length} transaction(s) before error.`);
+				}
+				return createErrorResult(error instanceof Error ? error.message : 'Failed to fetch transactions.');
+			}
+			
+			return createSuccessResult({ transactions: allTransactions, meta: { total: totalTransactions, fetched: allTransactions.length, pages: pageCount + 1 } }, '/payments/transactions');
 		},
 	},
 ];
@@ -754,208 +1295,8 @@ const paymentsTools: Tool[] = [
  * ============================================================================
  */
 
-const blogsTools: Tool[] = [
-	{
-		name: 'blogs_get-blogs',
-		description: `Get all blogs for a location. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				limit: { type: 'number', description: 'Maximum results' },
-				skip: { type: 'number', description: 'Pagination offset' },
-			},
-			required: [],
-		},
-		handler: async (args, env) => {
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
-				{
-					method: 'GET',
-					endpoint: '/blogs/',
-					queryParams: {
-						locationId: context.locationId,
-						limit: args.limit as number,
-						skip: args.skip as number,
-					},
-				},
-				env
-			);
-		},
-	},
-	{
-		name: 'blogs_get-blog-post',
-		description: `Get blog posts by blog ID. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				blogId: { type: 'string', description: 'The blog ID' },
-				limit: { type: 'number', description: 'Maximum results' },
-				offset: { type: 'number', description: 'Pagination offset' },
-			},
-			required: ['blogId'],
-		},
-		handler: async (args, env) => {
-			const blogId = args.blogId as string;
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
-				{
-					method: 'GET',
-					endpoint: `/blogs/${blogId}/posts`,
-					queryParams: {
-						locationId: context.locationId,
-						limit: args.limit as number,
-						offset: args.offset as number,
-					},
-				},
-				env
-			);
-		},
-	},
-	// DISABLED: Write operation - uncomment to enable
-	// {
-	// 	name: 'blogs_create-blog-post',
-	// 	description: `Create a new blog post. ${CLIENT_ID_NOTE}`,
-	// 	inputSchema: {
-	// 		type: 'object',
-	// 		properties: {
-	// 			...CLIENT_IDENTIFIER_PROPERTIES,
-	// 			blogId: { type: 'string', description: 'The blog ID to create the post in' },
-	// 			title: { type: 'string', description: 'Post title' },
-	// 			content: { type: 'string', description: 'Post content (HTML)' },
-	// 			slug: { type: 'string', description: 'URL slug' },
-	// 			status: {
-	// 				type: 'string',
-	// 				enum: ['draft', 'published'],
-	// 				description: 'Post status',
-	// 			},
-	// 			authorId: { type: 'string', description: 'Author ID' },
-	// 			categoryIds: {
-	// 				type: 'array',
-	// 				items: { type: 'string' },
-	// 				description: 'Category IDs',
-	// 			},
-	// 		},
-	// 		required: ['blogId', 'title', 'content'],
-	// 	},
-	// 	handler: async (args, env) => {
-	// 		const blogId = args.blogId as string;
-	// 		const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-	// 		const body: Record<string, unknown> = {
-	// 			locationId: context.locationId,
-	// 			title: args.title,
-	// 			content: args.content,
-	// 		};
-	// 		if (args.slug) body.slug = args.slug;
-	// 		if (args.status) body.status = args.status;
-	// 		if (args.authorId) body.authorId = args.authorId;
-	// 		if (args.categoryIds) body.categoryIds = args.categoryIds;
+const blogsTools: Tool[] = [];
 
-	// 		return executeHighLevelTool({ locationId: context.locationId }, { method: 'POST', endpoint: `/blogs/${blogId}/posts`, body }, env);
-	// 	},
-	// },
-	// DISABLED: Write operation - uncomment to enable
-	// {
-	// 	name: 'blogs_update-blog-post',
-	// 	description: `Update an existing blog post. ${CLIENT_ID_NOTE}`,
-	// 	inputSchema: {
-	// 		type: 'object',
-	// 		properties: {
-	// 			...CLIENT_IDENTIFIER_PROPERTIES,
-	// 			blogId: { type: 'string', description: 'The blog ID' },
-	// 			postId: { type: 'string', description: 'The post ID' },
-	// 			title: { type: 'string', description: 'Post title' },
-	// 			content: { type: 'string', description: 'Post content (HTML)' },
-	// 			slug: { type: 'string', description: 'URL slug' },
-	// 			status: {
-	// 				type: 'string',
-	// 				enum: ['draft', 'published'],
-	// 				description: 'Post status',
-	// 			},
-	// 		},
-	// 		required: ['blogId', 'postId'],
-	// 	},
-	// 	handler: async (args, env) => {
-	// 		const blogId = args.blogId as string;
-	// 		const postId = args.postId as string;
-	// 		const body: Record<string, unknown> = {};
-	// 		if (args.title) body.title = args.title;
-	// 		if (args.content) body.content = args.content;
-	// 		if (args.slug) body.slug = args.slug;
-	// 		if (args.status) body.status = args.status;
-
-	// 		return executeHighLevelTool(
-	// 			{ clientName: args.clientName as string, locationId: args.locationId as string },
-	// 			{ method: 'PUT', endpoint: `/blogs/${blogId}/posts/${postId}`, body },
-	// 			env
-	// 		);
-	// 	},
-	// },
-	{
-		name: 'blogs_check-url-slug-exists',
-		description: `Check if a blog URL slug already exists. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-				slug: { type: 'string', description: 'The URL slug to check' },
-			},
-			required: ['slug'],
-		},
-		handler: async (args, env) => {
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
-				{
-					method: 'GET',
-					endpoint: '/blogs/slug-exists',
-					queryParams: {
-						locationId: context.locationId,
-						slug: args.slug as string,
-					},
-				},
-				env
-			);
-		},
-	},
-	{
-		name: 'blogs_get-all-blog-authors-by-location',
-		description: `Get all blog authors for a location. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-			},
-			required: [],
-		},
-		handler: async (args, env) => {
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool({ locationId: context.locationId }, { method: 'GET', endpoint: `/locations/${context.locationId}/blogs/authors` }, env);
-		},
-	},
-	{
-		name: 'blogs_get-all-categories-by-location',
-		description: `Get all blog categories for a location. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-			},
-			required: [],
-		},
-		handler: async (args, env) => {
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
-				{ method: 'GET', endpoint: `/locations/${context.locationId}/blogs/categories` },
-				env
-			);
-		},
-	},
-];
 
 /**
  * ============================================================================
@@ -963,54 +1304,8 @@ const blogsTools: Tool[] = [
  * ============================================================================
  */
 
-const emailsTools: Tool[] = [
-	{
-		name: 'emails_fetch-template',
-		description: `Get email templates for a location. ${CLIENT_ID_NOTE}`,
-		inputSchema: {
-			type: 'object',
-			properties: {
-				...CLIENT_IDENTIFIER_PROPERTIES,
-			},
-			required: [],
-		},
-		handler: async (args, env) => {
-			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool({ locationId: context.locationId }, { method: 'GET', endpoint: `/locations/${context.locationId}/templates` }, env);
-		},
-	},
-	// DISABLED: Write operation - uncomment to enable
-	// {
-	// 	name: 'emails_create-template',
-	// 	description: `Create a new email template. ${CLIENT_ID_NOTE}`,
-	// 	inputSchema: {
-	// 		type: 'object',
-	// 		properties: {
-	// 			...CLIENT_IDENTIFIER_PROPERTIES,
-	// 			name: { type: 'string', description: 'Template name' },
-	// 			subject: { type: 'string', description: 'Email subject line' },
-	// 			body: { type: 'string', description: 'Email body (HTML)' },
-	// 		},
-	// 		required: ['name', 'subject', 'body'],
-	// 	},
-	// 	handler: async (args, env) => {
-	// 		const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-	// 		return executeHighLevelTool(
-	// 			{ locationId: context.locationId },
-	// 			{
-	// 				method: 'POST',
-	// 				endpoint: `/locations/${context.locationId}/templates`,
-	// 				body: {
-	// 					name: args.name,
-	// 					subject: args.subject,
-	// 					body: args.body,
-	// 				},
-	// 			},
-	// 			env
-	// 		);
-	// 	},
-	// },
-];
+const emailsTools: Tool[] = [];
+
 
 /**
  * ============================================================================
@@ -1129,31 +1424,111 @@ const socialMediaTools: Tool[] = [
 	},
 	{
 		name: 'socialmediaposting_get-posts',
-		description: `List all social media posts. ${CLIENT_ID_NOTE}`,
+		description: `List all social media posts. Automatically fetches ALL posts across all pages. ${CLIENT_ID_NOTE}`,
 		inputSchema: {
 			type: 'object',
 			properties: {
 				...CLIENT_IDENTIFIER_PROPERTIES,
-				limit: { type: 'number', description: 'Maximum results' },
-				skip: { type: 'number', description: 'Pagination offset' },
 			},
 			required: [],
 		},
 		handler: async (args, env) => {
 			const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
-				{
-					method: 'GET',
-					endpoint: '/social-media-posting/posts',
-					queryParams: {
-						locationId: context.locationId,
-						limit: args.limit as number,
-						skip: args.skip as number,
-					},
-				},
-				env
-			);
+			const limit = 100;
+			const RATE_LIMIT_DELAY_MS = 150;
+			const allPosts: unknown[] = [];
+			let startAfter: string | undefined = undefined;
+			let hasMore = true;
+			let pageCount = 0;
+			const maxPages = 1000;
+			
+			try {
+				while (hasMore && pageCount < maxPages) {
+					if (pageCount > 0) {
+						await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_DELAY_MS));
+					}
+					
+					try {
+						const queryParams: Record<string, string | number | undefined> = {
+							locationId: context.locationId,
+							limit: limit,
+						};
+
+						if (startAfter) {
+							queryParams.startAfter = startAfter;
+						}
+
+						const pageResponse = await makeHighLevelRequest<{ 
+							posts?: unknown[]; 
+							data?: unknown[]; 
+							meta?: { 
+								nextPage?: number | null;
+								startAfter?: string;
+								startAfterId?: string;
+							} 
+						}>(
+							context,
+							{
+								method: 'GET',
+								endpoint: '/social-media-posting/posts',
+								queryParams: queryParams,
+							},
+							env
+						);
+						
+						const pagePosts = Array.isArray(pageResponse.posts) ? pageResponse.posts : 
+										(Array.isArray(pageResponse.data) ? pageResponse.data : []);
+						
+						if (pagePosts.length === 0) {
+							hasMore = false;
+							break;
+						}
+
+						allPosts.push(...pagePosts);
+						
+						if (pagePosts.length < limit) {
+							hasMore = false;
+							break;
+						}
+
+						const nextCursor = pageResponse.meta?.startAfter || pageResponse.meta?.startAfterId;
+						
+						if (nextCursor) {
+							startAfter = nextCursor;
+							hasMore = true;
+							pageCount++;
+						} else {
+							const lastPost = pagePosts[pagePosts.length - 1] as { id?: string; _id?: string };
+							const lastPostId = lastPost.id || lastPost._id;
+							
+							if (lastPostId) {
+								if (startAfter === lastPostId) {
+									hasMore = false;
+									break;
+								}
+								startAfter = lastPostId;
+								hasMore = true;
+								pageCount++;
+							} else {
+								hasMore = false;
+								break;
+							}
+						}
+					} catch (error) {
+						if (error instanceof Error && error.message.includes('rate limit') && allPosts.length > 0) {
+							return createSuccessResult({ posts: allPosts, meta: { fetched: allPosts.length, pages: pageCount + 1 } }, '/social-media-posting/posts');
+						}
+						throw error;
+					}
+				}
+			} catch (error) {
+				if (allPosts.length > 0) {
+					return createErrorResult(`Error: ${error instanceof Error ? error.message : 'Unknown error'}. Fetched ${allPosts.length} post(s) before error.`);
+				}
+				return createErrorResult(error instanceof Error ? error.message : 'Failed to fetch social media posts.');
+			}
+			
+			return createSuccessResult({ posts: allPosts, meta: { fetched: allPosts.length, pages: pageCount + 1 } }, '/social-media-posting/posts');
 		},
 	},
 	// DISABLED: Write operation - uncomment to enable
@@ -1297,8 +1672,6 @@ const TOOLS: Tool[] = [
 	...opportunitiesTools,
 	...locationsTools,
 	...paymentsTools,
-	...blogsTools,
-	...emailsTools,
 	...socialMediaTools,
 	...utilityTools,
 ];

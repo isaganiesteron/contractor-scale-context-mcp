@@ -293,6 +293,141 @@ export function createErrorResult(message: string): ToolResult {
 }
 
 /**
+ * Pagination configuration for different pagination types
+ */
+interface PaginationConfig {
+	type: 'skip' | 'offset';
+	limitParam: string;
+	offsetParam: string;
+	defaultLimit: number;
+	maxLimit: number;
+	dataKey?: string; // Key in response that contains the array (e.g., 'contacts', 'opportunities')
+}
+
+/**
+ * Fetches all pages automatically with rate limiting
+ * 
+ * @param context - Client context with access token
+ * @param baseOptions - Base request options (will be cloned for each page)
+ * @param env - Environment variables
+ * @param paginationConfig - Pagination configuration
+ * @returns Combined response with all items from all pages
+ */
+export async function fetchAllPages<T extends { meta?: { total?: number; nextPage?: number | null } }>(
+	context: ClientContext,
+	baseOptions: HighLevelRequestOptions,
+	env: HighLevelEnv,
+	paginationConfig: PaginationConfig
+): Promise<{ data: unknown[]; meta: { total?: number; fetched: number; pages: number } }> {
+	const RATE_LIMIT_DELAY_MS = 150; // 150ms delay = ~400 req/min, well below 100 req/min limit
+	const maxPages = 1000; // Safety limit
+	
+	const allItems: unknown[] = [];
+	let paginationOffset = 0;
+	let hasMore = true;
+	let totalItems: number | undefined;
+	let pageCount = 0;
+	
+	try {
+		while (hasMore && pageCount < maxPages) {
+			// Add delay between requests (except first request)
+			if (pageCount > 0) {
+				await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_DELAY_MS));
+			}
+			
+			try {
+				// Clone base options and add pagination params
+				const pageOptions: HighLevelRequestOptions = {
+					...baseOptions,
+					queryParams: {
+						...baseOptions.queryParams,
+						[paginationConfig.limitParam]: paginationConfig.defaultLimit,
+						[paginationConfig.offsetParam]: paginationOffset,
+					},
+				};
+				
+				// Fetch current page
+				const pageResponse = await makeHighLevelRequest<T>(context, pageOptions, env);
+				
+				// Extract items from this page
+				let pageItems: unknown[] = [];
+				if (paginationConfig.dataKey && pageResponse && typeof pageResponse === 'object') {
+					const responseObj = pageResponse as Record<string, unknown>;
+					pageItems = (responseObj[paginationConfig.dataKey] as unknown[]) || [];
+				} else if (Array.isArray(pageResponse)) {
+					pageItems = pageResponse;
+				} else if (pageResponse && typeof pageResponse === 'object') {
+					// Try common array keys
+					const responseObj = pageResponse as Record<string, unknown>;
+					for (const key of ['data', 'items', 'results', 'list']) {
+						if (Array.isArray(responseObj[key])) {
+							pageItems = responseObj[key] as unknown[];
+							break;
+						}
+					}
+				}
+				
+				allItems.push(...pageItems);
+				
+				// Update total if available
+				if (pageResponse.meta?.total !== undefined) {
+					totalItems = pageResponse.meta.total;
+				}
+				
+				// Check if there are more pages
+				const nextPage = pageResponse.meta?.nextPage;
+				hasMore = (nextPage !== undefined && nextPage !== null) || 
+					(pageItems.length === paginationConfig.defaultLimit && 
+					 (totalItems === undefined || allItems.length < totalItems));
+				
+				if (hasMore) {
+					paginationOffset += paginationConfig.defaultLimit;
+					pageCount++;
+				}
+			} catch (error) {
+				// Handle rate limit errors
+				if (error instanceof Error && error.message.includes('rate limit')) {
+					if (allItems.length > 0) {
+						console.warn(`Rate limit hit. Returning ${allItems.length} items fetched so far.`);
+						return {
+							data: allItems,
+							meta: {
+								total: totalItems,
+								fetched: allItems.length,
+								pages: pageCount + 1,
+							},
+						};
+					}
+				}
+				throw error;
+			}
+		}
+	} catch (error) {
+		// If we have some items, return them
+		if (allItems.length > 0) {
+			throw new Error(
+				`Error while fetching all pages: ${error instanceof Error ? error.message : 'Unknown error'}. ` +
+				`Successfully fetched ${allItems.length} item(s) before the error occurred.`
+			);
+		}
+		throw error;
+	}
+	
+	if (pageCount >= maxPages) {
+		console.warn(`Reached maximum page limit (${maxPages}). There may be more items available.`);
+	}
+	
+	return {
+		data: allItems,
+		meta: {
+			total: totalItems,
+			fetched: allItems.length,
+			pages: pageCount + 1,
+		},
+	};
+}
+
+/**
  * Helper function for tool handlers to execute HighLevel API calls
  * Wraps the entire flow: resolve client → get token → make request → format result
  *

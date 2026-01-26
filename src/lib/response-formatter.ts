@@ -109,7 +109,7 @@ interface Contact {
 interface ContactsResponse {
 	contacts?: Contact[];
 	contact?: Contact;
-	meta?: { total?: number; currentPage?: number; nextPage?: number };
+	meta?: { total?: number; currentPage?: number; nextPage?: number; fetched?: number; pages?: number };
 }
 
 function formatSingleContact(data: unknown): string {
@@ -153,7 +153,33 @@ function formatContactsList(data: unknown): string {
 		return 'No contacts found matching your criteria.';
 	}
 
-	const lines: string[] = [`Found ${contacts.length} contact(s):`];
+	const total = response.meta?.total;
+	const fetched = response.meta?.fetched;
+	const pages = response.meta?.pages;
+	const hasMore = response.meta?.nextPage !== undefined && response.meta.nextPage !== null;
+	
+	// Use actual contacts array length as the source of truth for display
+	// This ensures we show the correct count even if meta.fetched is incorrect
+	const actualCount = contacts.length;
+	
+	// Build count text
+	let countText: string;
+	if (total !== undefined) {
+		if (actualCount === total) {
+			countText = `Fetched all ${total} contact(s)`;
+		} else {
+			countText = `Fetched ${actualCount} of ${total} contact(s)`;
+		}
+	} else {
+		countText = `Fetched ${actualCount} contact(s)`;
+	}
+	
+	// Add page count if multiple pages were fetched
+	if (pages !== undefined && pages > 1) {
+		countText += ` (across ${pages} page${pages > 1 ? 's' : ''})`;
+	}
+	
+	const lines: string[] = [countText + ':'];
 
 	contacts.forEach((contact, index) => {
 		const name = contact.name || [contact.firstName, contact.lastName].filter(Boolean).join(' ') || 'Unknown';
@@ -168,8 +194,16 @@ function formatContactsList(data: unknown): string {
 		if (contact.id) lines.push(`   ID: ${contact.id}`);
 	});
 
-	if (response.meta?.nextPage) {
-		lines.push(`\n(More results available - use pagination to see additional contacts)`);
+	// Show completion message if all contacts were fetched
+	if (total !== undefined && actualCount === total) {
+		lines.push(`\n✅ All contacts fetched successfully!`);
+	} else if (hasMore || (total !== undefined && actualCount < total)) {
+		// This shouldn't happen with auto-pagination, but handle it gracefully
+		lines.push(`\n⚠️ Note: Some contacts may not have been fetched.`);
+		if (total !== undefined) {
+			const remaining = total - actualCount;
+			lines.push(`   ${remaining} more contact(s) may be available.`);
+		}
 	}
 
 	return lines.join('\n');

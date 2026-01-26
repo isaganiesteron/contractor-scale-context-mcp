@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "highlevel-mcp-server-collection",
 		"name": "HighLevel MCP Server",
-		"description": "Collection for testing the HighLevel Multi-Account MCP Server.\n\n**Active Tools:** 26 read-only tools across Contacts, Calendars, Conversations, Opportunities, Locations, Payments, Blogs, Emails, Social Media, and Utilities.\n\n**Disabled Tools:** 12 write/update/delete tools are commented out in the codebase for safety. See the 'Disabled (Write Operations)' folder for reference.",
+		"description": "Collection for testing the HighLevel Multi-Account MCP Server.\n\n**Active Tools:** Read-only tools across Contacts, Calendars, Conversations, Opportunities, Locations, Payments, Social Media, and Utilities.\n\n**Disabled Tools:** 12 write/update/delete tools are commented out in the codebase for safety. See the 'Disabled (Write Operations)' folder for reference.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"item": [
@@ -213,14 +213,14 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_get-contacts\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"limit\": 10\n        }\n    }\n}"
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_get-contacts\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
 						},
 						"url": {
 							"raw": "{{base_url}}/sse",
 							"host": ["{{base_url}}"],
 							"path": ["sse"]
 						},
-						"description": "Get contacts using client name lookup."
+						"description": "Get all contacts using client name lookup. Automatically fetches all pages - no limit needed."
 					},
 					"response": []
 				},
@@ -242,14 +242,14 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_get-contacts\",\n        \"arguments\": {\n            \"locationId\": \"{{location_id}}\",\n            \"limit\": 10\n        }\n    }\n}"
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_get-contacts\",\n        \"arguments\": {\n            \"locationId\": \"{{location_id}}\"\n        }\n    }\n}"
 						},
 						"url": {
 							"raw": "{{base_url}}/sse",
 							"host": ["{{base_url}}"],
 							"path": ["sse"]
 						},
-						"description": "Get contacts using direct location ID."
+						"description": "Get all contacts using direct location ID. Automatically fetches all pages - no limit needed."
 					},
 					"response": []
 				},
@@ -426,7 +426,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"opportunities_search-opportunity\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"status\": \"open\",\n            \"limit\": 10\n        }\n    }\n}"
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"opportunities_search-opportunity\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"status\": \"open\"\n        }\n    }\n}"
 						},
 						"url": {
 							"raw": "{{base_url}}/sse",
@@ -489,7 +489,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"conversations_search-conversation\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"status\": \"unread\",\n            \"limit\": 10\n        }\n    }\n}"
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"conversations_search-conversation\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"status\": \"all\"\n        }\n    }\n}"
 						},
 						"url": {
 							"raw": "{{base_url}}/sse",
@@ -552,7 +552,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"calendars_get-calendar-events\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"startTime\": \"2024-01-01T00:00:00Z\",\n            \"endTime\": \"2024-12-31T23:59:59Z\"\n        }\n    }\n}"
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"calendars_get-calendar-events\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"startTime\": \"2024-01-01T00:00:00Z\",\n            \"endTime\": \"2024-12-31T23:59:59Z\",\n            \"calendarId\": \"optional-calendar-id\",\n            \"userId\": \"optional-user-id\",\n            \"groupId\": \"optional-group-id\"\n        }\n    }\n}"
 						},
 						"url": {
 							"raw": "{{base_url}}/sse",
@@ -658,191 +658,7 @@
 			]
 		},
 		{
-			"name": "9. Blogs (Read-Only)",
-			"item": [
-				{
-					"name": "Get Blogs",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_get-blogs\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Get all blogs for a location."
-					},
-					"response": []
-				},
-				{
-					"name": "Get Blog Posts",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_get-blog-post\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"blogId\": \"{{blog_id}}\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Get posts from a specific blog."
-					},
-					"response": []
-				},
-				{
-					"name": "Check URL Slug Exists",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_check-url-slug-exists\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"slug\": \"my-blog-post\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Check if a blog URL slug already exists."
-					},
-					"response": []
-				},
-				{
-					"name": "Get Blog Authors",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_get-all-blog-authors-by-location\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Get all blog authors for a location."
-					},
-					"response": []
-				},
-				{
-					"name": "Get Blog Categories",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_get-all-categories-by-location\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Get all blog categories for a location."
-					},
-					"response": []
-				}
-			]
-		},
-		{
-			"name": "10. Emails (Read-Only)",
-			"item": [
-				{
-					"name": "Fetch Email Templates",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"emails_fetch-template\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Get email templates for a location."
-					},
-					"response": []
-				}
-			]
-		},
-		{
-			"name": "11. Social Media (Read-Only)",
+			"name": "9. Social Media (Read-Only)",
 			"item": [
 				{
 					"name": "Get Social Accounts",
@@ -901,69 +717,11 @@
 						"description": "Get social media analytics."
 					},
 					"response": []
-				},
-				{
-					"name": "Get Social Posts",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_get-posts\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"limit\": 10\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "List all social media posts."
-					},
-					"response": []
-				},
-				{
-					"name": "Get Social Post by ID",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_get-post\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"postId\": \"{{post_id}}\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Get a specific social media post by ID."
-					},
-					"response": []
 				}
 			]
 		},
 		{
-			"name": "12. Disabled (Write Operations)",
+			"name": "10. Disabled (Write Operations)",
 			"description": "These tools are currently DISABLED in the codebase. Running these requests will return 'Unknown tool' errors.\n\nTo enable these tools, uncomment them in src/index.ts.",
 			"item": [
 				{

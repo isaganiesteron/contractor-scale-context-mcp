@@ -75,20 +75,8 @@ export async function resolveLocationId(
  * @throws Error if client not found
  */
 async function resolveClientNameToLocationId(clientName: string, env: HighLevelEnv): Promise<string> {
-	const now = Date.now();
-	const cacheTTL = getClientCacheTTL(env);
-
-	// Normalize client name for cache key (case-insensitive lookup)
-	const cacheKey = clientName.toLowerCase();
-
-	// Check cache first
-	const cached = clientCache.get(cacheKey);
-	if (cached && cached.expiresAt > now) {
-		console.log(`Client cache hit for: ${clientName} -> ${cached.locationId}`);
-		return cached.locationId;
-	}
-
-	console.log(`Client cache miss for: ${clientName}, fetching from Supabase`);
+	// CACHE DISABLED - Always fetch from Supabase
+	console.log(`Client cache disabled - fetching from Supabase for: ${clientName}`);
 
 	// Fetch from Supabase
 	const supabase = getSupabaseClient(env);
@@ -139,14 +127,7 @@ async function resolveClientNameToLocationId(clientName: string, env: HighLevelE
 		throw new Error(`Client '${clientName}' has no associated location ID configured.`);
 	}
 
-	// Cache the mapping
-	const cachedEntry: CachedClient = {
-		locationId: client.location_id,
-		expiresAt: now + cacheTTL,
-	};
-
-	clientCache.set(cacheKey, cachedEntry);
-	console.log(`Client mapping cached: ${clientName} -> ${client.location_id}, expires in ${cacheTTL / 1000}s`);
+	// CACHE DISABLED - Not storing client mapping in cache
 
 	return client.location_id;
 }
@@ -197,13 +178,7 @@ function findSimilarNames(input: string, availableNames: string[]): string[] {
 let availableClientsCache: { names: string[]; expiresAt: number } | null = null;
 
 async function getAvailableClientNames(env: HighLevelEnv): Promise<string[]> {
-	const now = Date.now();
-	const cacheTTL = getClientCacheTTL(env);
-
-	// Check cache
-	if (availableClientsCache && availableClientsCache.expiresAt > now) {
-		return availableClientsCache.names;
-	}
+	// CACHE DISABLED - Always fetch from Supabase
 
 	try {
 		const supabase = getSupabaseClient(env);
@@ -216,11 +191,7 @@ async function getAvailableClientNames(env: HighLevelEnv): Promise<string[]> {
 
 		const names = (data || []).map((row) => row.client_name).filter(Boolean);
 
-		// Cache the list
-		availableClientsCache = {
-			names,
-			expiresAt: now + cacheTTL,
-		};
+		// CACHE DISABLED - Not storing available clients list in cache
 
 		return names;
 	} catch (err) {
