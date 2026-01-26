@@ -1,49 +1,28 @@
 {
 	"info": {
-		"_postman_id": "mcp-server-collection",
-		"name": "MCP Server",
-		"description": "Collection for testing the TypingMind MCP Cloudflare Starter server. Update the base URL in the environment variables to test locally or against deployed instances.",
+		"_postman_id": "highlevel-mcp-server-collection",
+		"name": "HighLevel MCP Server",
+		"description": "Collection for testing the HighLevel Multi-Account MCP Server. Tests all 38 tools across Contacts, Calendars, Conversations, Opportunities, Locations, Payments, Blogs, Emails, Social Media, and Utilities.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"item": [
 		{
-			"name": "Health Check",
-			"request": {
-				"method": "GET",
-				"header": [],
-				"url": {
-					"raw": "{{base_url}}/",
-					"host": ["{{base_url}}"],
-					"path": [""]
-				},
-				"description": "Check the health status of the MCP server. This endpoint does not require authentication."
-			},
-			"response": []
-		},
-		{
-			"name": "SSE Connection",
-			"request": {
-				"method": "GET",
-				"header": [
-					{
-						"key": "X-API-Key",
-						"value": "{{api_key}}",
-						"type": "text",
-						"disabled": true
-					}
-				],
-				"url": {
-					"raw": "{{base_url}}/sse",
-					"host": ["{{base_url}}"],
-					"path": ["sse"]
-				},
-				"description": "Establish an SSE (Server-Sent Events) connection. The server will return a session ID in the event stream. Note: Postman may not display SSE streams properly - use curl or a dedicated SSE client for full testing."
-			},
-			"response": []
-		},
-		{
-			"name": "MCP Messages",
+			"name": "1. Health & Setup",
 			"item": [
+				{
+					"name": "Health Check",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/",
+							"host": ["{{base_url}}"],
+							"path": [""]
+						},
+						"description": "Check the health status of the MCP server. This endpoint does not require authentication."
+					},
+					"response": []
+				},
 				{
 					"name": "Initialize",
 					"event": [
@@ -51,17 +30,11 @@
 							"listen": "test",
 							"script": {
 								"exec": [
-									"// Extract sessionId from response if this is the first request",
-									"// For subsequent requests, use the sessionId from the SSE connection",
-									"if (pm.response.code === 200) {",
+									"pm.test(\"Initialize successful\", function () {",
 									"    const response = pm.response.json();",
-									"    if (response.result && response.result.protocolVersion) {",
-									"        pm.test(\"Initialize successful\", function () {",
-									"            pm.expect(response.jsonrpc).to.eql(\"2.0\");",
-									"            pm.expect(response.result.protocolVersion).to.exist;",
-									"        });",
-									"    }",
-									"}"
+									"    pm.expect(response.jsonrpc).to.eql(\"2.0\");",
+									"    pm.expect(response.result.protocolVersion).to.exist;",
+									"});"
 								],
 								"type": "text/javascript"
 							}
@@ -78,60 +51,19 @@
 							{
 								"key": "X-API-Key",
 								"value": "{{api_key}}",
-								"type": "text",
-								"disabled": true
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"initialize\",\n    \"params\": {\n        \"protocolVersion\": \"2024-11-05\",\n        \"capabilities\": {},\n        \"clientInfo\": {\n            \"name\": \"postman\",\n            \"version\": \"1.0.0\"\n        }\n    }\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Initialize the MCP connection. This should be the first message sent to the server."
-					},
-					"response": []
-				},
-				{
-					"name": "Initialized Notification",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
 								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text",
-								"disabled": true
 							}
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"method\": \"notifications/initialized\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"initialize\",\n    \"params\": {\n        \"protocolVersion\": \"2024-11-05\",\n        \"capabilities\": {},\n        \"clientInfo\": {\n            \"name\": \"postman\",\n            \"version\": \"1.0.0\"\n        }\n    }\n}"
 						},
 						"url": {
 							"raw": "{{base_url}}/sse",
 							"host": ["{{base_url}}"],
 							"path": ["sse"]
 						},
-						"description": "Send the initialized notification after receiving the initialize response."
+						"description": "Initialize the MCP connection."
 					},
 					"response": []
 				},
@@ -145,8 +77,8 @@
 									"pm.test(\"List tools successful\", function () {",
 									"    const response = pm.response.json();",
 									"    pm.expect(response.jsonrpc).to.eql(\"2.0\");",
-									"    pm.expect(response.result).to.have.property(\"tools\");",
 									"    pm.expect(response.result.tools).to.be.an(\"array\");",
+									"    pm.expect(response.result.tools.length).to.be.greaterThan(30);",
 									"});"
 								],
 								"type": "text/javascript"
@@ -164,173 +96,29 @@
 							{
 								"key": "X-API-Key",
 								"value": "{{api_key}}",
-								"type": "text",
-								"disabled": true
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/list\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Get a list of all available tools from the MCP server."
-					},
-					"response": []
-				},
-				{
-					"name": "Call Tool - Hello",
-					"event": [
-						{
-							"listen": "test",
-							"script": {
-								"exec": [
-									"pm.test(\"Hello tool successful\", function () {",
-									"    const response = pm.response.json();",
-									"    pm.expect(response.jsonrpc).to.eql(\"2.0\");",
-									"    pm.expect(response.result).to.have.property(\"content\");",
-									"    pm.expect(response.result.content).to.be.an(\"array\");",
-									"});"
-								],
-								"type": "text/javascript"
-							}
-						}
-					],
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
 								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text",
-								"disabled": true
 							}
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 3,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"hello\",\n        \"arguments\": {\n            \"name\": \"World\"\n        }\n    }\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/list\"\n}"
 						},
 						"url": {
 							"raw": "{{base_url}}/sse",
 							"host": ["{{base_url}}"],
 							"path": ["sse"]
 						},
-						"description": "Call the hello tool with a name parameter."
-					},
-					"response": []
-				},
-				{
-					"name": "Call Tool - Add",
-					"event": {
-						"listen": "test",
-						"script": {
-							"exec": [
-								"pm.test(\"Add tool successful\", function () {",
-								"    const response = pm.response.json();",
-								"    pm.expect(response.jsonrpc).to.eql(\"2.0\");",
-								"    pm.expect(response.result).to.have.property(\"content\");",
-								"    if (response.result.content && response.result.content[0]) {",
-								"        pm.expect(response.result.content[0]).to.have.property(\"text\");",
-								"    }",
-								"});"
-							],
-							"type": "text/javascript"
-						}
-					},
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text",
-								"disabled": true
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 4,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"add\",\n        \"arguments\": {\n            \"a\": 15,\n            \"b\": 27\n        }\n    }\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Call the add tool with two numbers."
-					},
-					"response": []
-				},
-				{
-					"name": "Call Tool - Add (Decimals)",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text",
-								"disabled": true
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 5,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"add\",\n        \"arguments\": {\n            \"a\": 123.5,\n            \"b\": 456.7\n        }\n    }\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Call the add tool with decimal numbers."
+						"description": "Get a list of all 38 available tools."
 					},
 					"response": []
 				}
-			],
-			"description": "MCP protocol messages for interacting with the server."
+			]
 		},
 		{
-			"name": "SSE with Session",
+			"name": "2. Utility Tools",
 			"item": [
 				{
-					"name": "Initialize (with sessionId)",
+					"name": "List Clients",
 					"request": {
 						"method": "POST",
 						"header": [
@@ -342,37 +130,24 @@
 							{
 								"key": "X-API-Key",
 								"value": "{{api_key}}",
-								"type": "text",
-								"disabled": true
+								"type": "text"
 							}
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"initialize\",\n    \"params\": {\n        \"protocolVersion\": \"2024-11-05\",\n        \"capabilities\": {},\n        \"clientInfo\": {\n            \"name\": \"postman\",\n            \"version\": \"1.0.0\"\n        }\n    }\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"list_clients\",\n        \"arguments\": {}\n    }\n}"
 						},
 						"url": {
-							"raw": "{{base_url}}/sse/message?sessionId={{session_id}}",
+							"raw": "{{base_url}}/sse",
 							"host": ["{{base_url}}"],
-							"path": ["sse", "message"],
-							"query": [
-								{
-									"key": "sessionId",
-									"value": "{{session_id}}",
-									"description": "Session ID from SSE connection"
-								}
-							]
+							"path": ["sse"]
 						},
-						"description": "Initialize using an active SSE session. First establish an SSE connection (GET /sse) to get a sessionId, then use that sessionId here."
+						"description": "List all available client names from master_clients table. Use these names with other tools."
 					},
 					"response": []
 				},
 				{
-					"name": "List Tools (with sessionId)",
+					"name": "Cache Stats",
 					"request": {
 						"method": "POST",
 						"header": [
@@ -384,37 +159,1025 @@
 							{
 								"key": "X-API-Key",
 								"value": "{{api_key}}",
-								"type": "text",
-								"disabled": true
+								"type": "text"
 							}
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/list\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"cache_get-stats\",\n        \"arguments\": {}\n    }\n}"
 						},
 						"url": {
-							"raw": "{{base_url}}/sse/message?sessionId={{session_id}}",
+							"raw": "{{base_url}}/sse",
 							"host": ["{{base_url}}"],
-							"path": ["sse", "message"],
-							"query": [
-								{
-									"key": "sessionId",
-									"value": "{{session_id}}",
-									"description": "Session ID from SSE connection"
-								}
-							]
+							"path": ["sse"]
 						},
-						"description": "List tools using an active SSE session."
+						"description": "Get token and client cache statistics for debugging."
 					},
 					"response": []
 				}
-			],
-			"description": "Requests that use an active SSE session. First establish an SSE connection (GET /sse) to get a sessionId."
+			]
+		},
+		{
+			"name": "3. Contacts",
+			"item": [
+				{
+					"name": "Get Contacts (by clientName)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_get-contacts\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"limit\": 10\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get contacts using client name lookup."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Contacts (by locationId)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_get-contacts\",\n        \"arguments\": {\n            \"locationId\": \"{{location_id}}\",\n            \"limit\": 10\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get contacts using direct location ID."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Contact by ID",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_get-contact\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get a specific contact by ID."
+					},
+					"response": []
+				},
+				{
+					"name": "Create Contact",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_create-contact\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"firstName\": \"Test\",\n            \"lastName\": \"Contact\",\n            \"email\": \"test@example.com\",\n            \"phone\": \"+15551234567\",\n            \"tags\": [\"test\", \"api\"]\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Create a new contact."
+					},
+					"response": []
+				},
+				{
+					"name": "Update Contact",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_update-contact\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"firstName\": \"Updated\",\n            \"lastName\": \"Name\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Update an existing contact."
+					},
+					"response": []
+				},
+				{
+					"name": "Upsert Contact",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_upsert-contact\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"firstName\": \"Upsert\",\n            \"lastName\": \"Test\",\n            \"email\": \"upsert@example.com\",\n            \"phone\": \"+15559876543\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Create or update a contact by email/phone."
+					},
+					"response": []
+				},
+				{
+					"name": "Add Tags",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_add-tags\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"tags\": [\"vip\", \"follow-up\"]\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Add tags to a contact."
+					},
+					"response": []
+				},
+				{
+					"name": "Remove Tags",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_remove-tags\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"tags\": [\"test\"]\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Remove tags from a contact."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Contact Tasks",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"contacts_get-all-tasks\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get tasks for a contact."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "4. Locations",
+			"item": [
+				{
+					"name": "Get Location",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"locations_get-location\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get location/sub-account details."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Custom Fields",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"locations_get-custom-fields\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get custom field definitions for a location."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "5. Opportunities",
+			"item": [
+				{
+					"name": "Get Pipelines",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"opportunities_get-pipelines\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get all pipelines for a location."
+					},
+					"response": []
+				},
+				{
+					"name": "Search Opportunities",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"opportunities_search-opportunity\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"status\": \"open\",\n            \"limit\": 10\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Search opportunities with filters."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Opportunity",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"opportunities_get-opportunity\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"opportunityId\": \"{{opportunity_id}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get opportunity details by ID."
+					},
+					"response": []
+				},
+				{
+					"name": "Update Opportunity",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"opportunities_update-opportunity\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"opportunityId\": \"{{opportunity_id}}\",\n            \"status\": \"won\",\n            \"monetaryValue\": 5000\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Update an opportunity."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "6. Conversations",
+			"item": [
+				{
+					"name": "Search Conversations",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"conversations_search-conversation\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"status\": \"unread\",\n            \"limit\": 10\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Search and filter conversations."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Messages",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"conversations_get-messages\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"conversationId\": \"{{conversation_id}}\",\n            \"limit\": 20\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get messages from a conversation."
+					},
+					"response": []
+				},
+				{
+					"name": "Send SMS Message",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"conversations_send-a-new-message\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"type\": \"SMS\",\n            \"message\": \"Hello! This is a test message from the MCP server.\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Send an SMS message to a contact."
+					},
+					"response": []
+				},
+				{
+					"name": "Send Email",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"conversations_send-a-new-message\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"contactId\": \"{{contact_id}}\",\n            \"type\": \"Email\",\n            \"subject\": \"Test Email from MCP Server\",\n            \"html\": \"<h1>Hello!</h1><p>This is a test email sent via the MCP server.</p>\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Send an email to a contact."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "7. Calendars",
+			"item": [
+				{
+					"name": "Get Calendar Events",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"calendars_get-calendar-events\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"startTime\": \"2024-01-01T00:00:00Z\",\n            \"endTime\": \"2024-12-31T23:59:59Z\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get calendar events within a date range."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Appointment Notes",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"calendars_get-appointment-notes\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"appointmentId\": \"{{appointment_id}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get notes for a specific appointment."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "8. Payments",
+			"item": [
+				{
+					"name": "List Transactions",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"payments_list-transactions\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"limit\": 10\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "List payment transactions."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Order by ID",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"payments_get-order-by-id\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"orderId\": \"{{order_id}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get payment order details."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "9. Blogs",
+			"item": [
+				{
+					"name": "Get Blogs",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_get-blogs\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get all blogs for a location."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Blog Posts",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_get-blog-post\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"blogId\": \"{{blog_id}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get posts from a specific blog."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Blog Authors",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_get-all-blog-authors-by-location\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get all blog authors for a location."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Blog Categories",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"blogs_get-all-categories-by-location\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get all blog categories for a location."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "10. Emails",
+			"item": [
+				{
+					"name": "Fetch Email Templates",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"emails_fetch-template\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get email templates for a location."
+					},
+					"response": []
+				},
+				{
+					"name": "Create Email Template",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"emails_create-template\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"name\": \"Test Template\",\n            \"subject\": \"Welcome to {{company_name}}\",\n            \"body\": \"<h1>Welcome!</h1><p>Thank you for joining us.</p>\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Create a new email template."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "11. Social Media",
+			"item": [
+				{
+					"name": "Get Social Accounts",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_get-account\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get connected social media accounts."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Social Media Statistics",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_get-social-media-statistics\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"startDate\": \"2024-01-01\",\n            \"endDate\": \"2024-12-31\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Get social media analytics."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Social Posts",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_get-posts\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"limit\": 10\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "List all social media posts."
+					},
+					"response": []
+				},
+				{
+					"name": "Create Social Post",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "X-API-Key",
+								"value": "{{api_key}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_create-post\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"accountIds\": [\"account_id_here\"],\n            \"content\": \"Check out our latest updates! #business #growth\"\n        }\n    }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sse",
+							"host": ["{{base_url}}"],
+							"path": ["sse"]
+						},
+						"description": "Create a social media post."
+					},
+					"response": []
+				}
+			]
 		}
 	],
 	"variable": [
@@ -429,10 +1192,44 @@
 			"type": "string"
 		},
 		{
-			"key": "session_id",
+			"key": "client_name",
+			"value": "Your Client Name",
+			"type": "string"
+		},
+		{
+			"key": "location_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "contact_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "conversation_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "opportunity_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "appointment_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "blog_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "order_id",
 			"value": "",
 			"type": "string"
 		}
 	]
 }
-

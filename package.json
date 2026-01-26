@@ -1,6 +1,7 @@
 {
-	"name": "typingmind-mcp-cloudflare-starter",
+	"name": "highlevel-multi-account-mcp",
 	"version": "1.0.0",
+	"description": "HighLevel CRM Multi-Account MCP Server for TypingMind",
 	"private": true,
 	"scripts": {
 		"deploy": "wrangler deploy",
@@ -16,6 +17,7 @@
 		"wrangler": "^4.56.0"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/sdk": "^1.25.1"
+		"@modelcontextprotocol/sdk": "^1.25.1",
+		"@supabase/supabase-js": "^2.91.1"
 	}
 }
