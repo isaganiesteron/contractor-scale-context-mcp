@@ -95,6 +95,8 @@ export async function getAccessToken(
 	}
 
 	// CACHE DISABLED - Not storing token in cache
+	const accessTokenEnd = location.access_token.slice(-8);
+	console.log(`Access token for location ${locationId} ends with ...${accessTokenEnd}`);
 
 	return {
 		accessToken: location.access_token,

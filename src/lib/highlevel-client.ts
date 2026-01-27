@@ -88,6 +88,7 @@ export async function makeHighLevelRequest<T = unknown>(context: ClientContext, 
 		Authorization: `Bearer ${context.accessToken}`,
 		Version: HIGHLEVEL_API_VERSION,
 		'Content-Type': 'application/json',
+		'Accept': 'application/json',
 	};
 
 	const fetchOptions: RequestInit = {
@@ -101,6 +102,8 @@ export async function makeHighLevelRequest<T = unknown>(context: ClientContext, 
 	}
 
 	console.log(`HighLevel API ${options.method} ${options.endpoint}`);
+	console.log(`Full URL: ${url}`);
+	console.log(`Headers:`, JSON.stringify(headers, null, 2));
 
 	const startTime = Date.now();
 	let response: Response;

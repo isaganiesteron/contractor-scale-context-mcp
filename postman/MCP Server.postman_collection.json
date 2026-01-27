@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "highlevel-mcp-server-collection",
 		"name": "HighLevel MCP Server",
-		"description": "Collection for testing the HighLevel Multi-Account MCP Server.\n\n**Active Tools:** Read-only tools across Contacts, Calendars, Conversations, Opportunities, Locations, Payments, Social Media, and Utilities.\n\n**Disabled Tools:** 12 write/update/delete tools are commented out in the codebase for safety. See the 'Disabled (Write Operations)' folder for reference.",
+		"description": "Collection for testing the HighLevel Multi-Account MCP Server.\n\n**Active Tools:** Read-only tools across Contacts, Calendars, Conversations, Opportunities, Locations, Payments, and Utilities.\n\n**Disabled Tools:** 12 write/update/delete tools are commented out in the codebase for safety. See the 'Disabled (Write Operations)' folder for reference.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"item": [
@@ -658,70 +658,7 @@
 			]
 		},
 		{
-			"name": "9. Social Media (Read-Only)",
-			"item": [
-				{
-					"name": "Get Social Accounts",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_get-account\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Get connected social media accounts."
-					},
-					"response": []
-				},
-				{
-					"name": "Get Social Media Statistics",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							},
-							{
-								"key": "X-API-Key",
-								"value": "{{api_key}}",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n        \"name\": \"socialmediaposting_get-social-media-statistics\",\n        \"arguments\": {\n            \"clientName\": \"{{client_name}}\",\n            \"startDate\": \"2024-01-01\",\n            \"endDate\": \"2024-12-31\"\n        }\n    }\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/sse",
-							"host": ["{{base_url}}"],
-							"path": ["sse"]
-						},
-						"description": "Get social media analytics."
-					},
-					"response": []
-				}
-			]
-		},
-		{
-			"name": "10. Disabled (Write Operations)",
+			"name": "9. Disabled (Write Operations)",
 			"description": "These tools are currently DISABLED in the codebase. Running these requests will return 'Unknown tool' errors.\n\nTo enable these tools, uncomment them in src/index.ts.",
 			"item": [
 				{

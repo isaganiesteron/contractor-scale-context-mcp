@@ -60,11 +60,6 @@ export function formatResponse(endpoint: string, data: unknown): string {
 		{ pattern: /^\/blogs\/[^/]+\/posts/, formatter: formatBlogPosts },
 		{ pattern: /^\/blogs\/?$/, formatter: formatBlogsList },
 
-		// Social Media
-		{ pattern: /^\/social-media-posting\/oauth\/accounts/, formatter: formatSocialAccounts },
-		{ pattern: /^\/social-media-posting\/analytics/, formatter: formatSocialAnalytics },
-		{ pattern: /^\/social-media-posting\/posts/, formatter: formatSocialPostsList },
-		{ pattern: /^\/social-media-posting\/post\//, formatter: formatSingleSocialPost },
 	];
 
 	// Find matching formatter
@@ -161,17 +156,19 @@ function formatContactsList(data: unknown): string {
 	// Use actual contacts array length as the source of truth for display
 	// This ensures we show the correct count even if meta.fetched is incorrect
 	const actualCount = contacts.length;
+	// If total is smaller than the array length, trust total for display
+	const effectiveCount = total !== undefined ? Math.min(actualCount, total) : actualCount;
 	
 	// Build count text
 	let countText: string;
 	if (total !== undefined) {
-		if (actualCount === total) {
+		if (effectiveCount === total) {
 			countText = `Fetched all ${total} contact(s)`;
 		} else {
-			countText = `Fetched ${actualCount} of ${total} contact(s)`;
+			countText = `Fetched ${effectiveCount} of ${total} contact(s)`;
 		}
 	} else {
-		countText = `Fetched ${actualCount} contact(s)`;
+		countText = `Fetched ${effectiveCount} contact(s)`;
 	}
 	
 	// Add page count if multiple pages were fetched
@@ -195,13 +192,13 @@ function formatContactsList(data: unknown): string {
 	});
 
 	// Show completion message if all contacts were fetched
-	if (total !== undefined && actualCount === total) {
+	if (total !== undefined && effectiveCount === total) {
 		lines.push(`\n✅ All contacts fetched successfully!`);
-	} else if (hasMore || (total !== undefined && actualCount < total)) {
+	} else if (hasMore || (total !== undefined && effectiveCount < total)) {
 		// This shouldn't happen with auto-pagination, but handle it gracefully
 		lines.push(`\n⚠️ Note: Some contacts may not have been fetched.`);
 		if (total !== undefined) {
-			const remaining = total - actualCount;
+			const remaining = total - effectiveCount;
 			lines.push(`   ${remaining} more contact(s) may be available.`);
 		}
 	}
