@@ -1652,10 +1652,8 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 			console.error('JSON parse error:', parseError);
 			const errorResponse = {
 				jsonrpc: '2.0',
-				error: {
-					code: -32700,
-					message: 'Parse error',
-				},
+				id: null,
+				result: createErrorResult('Parse error'),
 			};
 			return new Response(JSON.stringify(errorResponse), {
 				status: 400,
@@ -1715,23 +1713,19 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 						result,
 					};
 				} catch (toolError: unknown) {
+					const messageText = toolError instanceof Error ? toolError.message : 'Tool execution failed';
 					response = {
 						jsonrpc: '2.0',
 						id: message.id,
-						error: {
-							code: -32603,
-							message: toolError instanceof Error ? toolError.message : 'Tool execution failed',
-						},
+						result: createErrorResult(messageText),
 					};
 				}
 			} else {
+				const messageText = `Unknown tool: ${name}`;
 				response = {
 					jsonrpc: '2.0',
 					id: message.id,
-					error: {
-						code: -32601,
-						message: `Unknown tool: ${name}`,
-					},
+					result: createErrorResult(messageText),
 				};
 			}
 		}
@@ -1746,10 +1740,7 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 			response = {
 				jsonrpc: '2.0',
 				id: message.id || null,
-				error: {
-					code: -32601,
-					message: `Method not found: ${message.method}`,
-				},
+				result: createErrorResult(`Method not found: ${message.method}`),
 			};
 		}
 
@@ -1783,10 +1774,8 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 		console.error('Message handling error:', error);
 		const errorResponse = {
 			jsonrpc: '2.0',
-			error: {
-				code: -32603,
-				message: error instanceof Error ? error.message : 'Internal error',
-			},
+			id: null,
+			result: createErrorResult(error instanceof Error ? error.message : 'Internal error'),
 		};
 		return new Response(JSON.stringify(errorResponse), {
 			status: 500,
