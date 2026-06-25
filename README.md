@@ -6,16 +6,18 @@ Multi-account HighLevel CRM MCP server with OAuth integration for managing 30+ s
 
 ## Overview
 
-This MCP (Model Context Protocol) server enables AI agents like TypingMind to interact with multiple HighLevel CRM sub-accounts through a single unified interface. Instead of managing 30+ Private Integration Tokens (PITs), this server leverages your existing OAuth tokens stored in Supabase.
+This MCP (Model Context Protocol) server enables AI agents like TypingMind, ClickUp Brain, and other MCP clients to interact with multiple HighLevel CRM sub-accounts through a single unified interface. Instead of managing 30+ Private Integration Tokens (PITs), this server leverages your existing OAuth tokens stored in Supabase.
 
 ### Key Features
 
 - 🔐 **OAuth Integration** - Uses existing access tokens from Supabase
 - 🏢 **Multi-Account Support** - Manage 30+ HighLevel sub-accounts through one connection
-- ⚡ **26 Read-Only API Tools** - Coverage of contacts, conversations, opportunities, calendars, payments, blogs, emails, and social media (write operations disabled by default)
-- 🚀 **Cloudflare Workers** - Serverless, auto-scaling, edge deployment
+- ⚡ **18 Read-Only API Tools** - Contacts, conversations, opportunities, calendars, locations, payments, and utilities (write operations disabled by default)
+- 🔌 **Dual Transport** - Streamable HTTP (`POST /mcp`) for modern clients + legacy SSE (`GET /sse`) for TypingMind
+- 🚀 **Cloudflare Workers** - Serverless, stateless session handling across worker isolates
 - 💾 **Smart Caching** - 5-minute token cache for optimal performance
 - 🎯 **Client-Friendly** - Use client names or location IDs interchangeably
+- 📋 **Calendar Discovery** - `get-calendars` / `calendars_get-calendars` tools plus auto-discovery in `calendars_get-calendar-events`
 
 ### Why This Exists
 
@@ -34,39 +36,60 @@ HighLevel's official MCP server requires one Private Integration Token (PIT) per
 ## Architecture
 
 ```
-┌─────────────┐
-│ TypingMind  │
-│  (AI Agent) │
-└──────┬──────┘
-       │ MCP Protocol (SSE)
-       │
-┌──────▼────────────────────────┐
-│ Cloudflare Worker             │
-│ ┌───────────────────────────┐ │
-│ │ Token Manager (5min cache)│ │
-│ └───────────┬───────────────┘ │
-│             │                  │
-│ ┌───────────▼───────────────┐ │
-│ │ 26 Read-Only API Tools    │ │
-│ └───────────┬───────────────┘ │
-└─────────────┼─────────────────┘
-              │
-      ┌───────▼────────┐
-      │   Supabase     │
-      │ ┌────────────┐ │
-      │ │ locations  │ │
-      │ │ - access_  │ │
-      │ │   token    │ │
-      │ └────────────┘ │
-      └────────────────┘
-              │
-      ┌───────▼──────────────┐
-      │ HighLevel REST API   │
-      │ 32 Sub-Accounts      │
-      └──────────────────────┘
+┌──────────────────────────────┐
+│  AI Clients                  │
+│  (TypingMind, ClickUp, etc.) │
+└──────────────┬───────────────┘
+               │ MCP Protocol
+               │  • Streamable HTTP → POST /mcp
+               │  • Legacy SSE      → GET /sse
+               │
+┌──────────────▼────────────────────────┐
+│ Cloudflare Worker                     │
+│ ┌───────────────────────────────────┐ │
+│ │ Token Manager (5min cache)        │ │
+│ └───────────────┬───────────────────┘ │
+│                 │                       │
+│ ┌───────────────▼───────────────────┐ │
+│ │ 18 Read-Only API Tools            │ │
+│ └───────────────┬───────────────────┘ │
+└─────────────────┼─────────────────────┘
+                  │
+          ┌───────▼────────┐
+          │   Supabase     │
+          │ ┌────────────┐ │
+          │ │ locations  │ │
+          │ │ - access_  │ │
+          │ │   token    │ │
+          │ └────────────┘ │
+          └────────────────┘
+                  │
+          ┌───────▼──────────────┐
+          │ HighLevel REST API   │
+          │ 30+ Sub-Accounts     │
+          └──────────────────────┘
 ```
 
-## Available Tools (26 Read-Only)
+## Endpoints
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/` | GET | Health check (no API key required) |
+| `/mcp` | POST | Streamable HTTP MCP transport (ClickUp, modern clients) |
+| `/mcp` | DELETE | Terminate MCP session |
+| `/sse` | GET | Legacy SSE connection (TypingMind) |
+| `/sse` | POST | Direct MCP message (no session) |
+| `/sse/message` | POST | MCP message with SSE session |
+
+**Health check response** includes `version`, `toolCount`, `calendarTools`, and available `endpoints`.
+
+**MCP protocol version:** `2025-03-26` (previously `2024-11-05`)
+
+**Authentication:** All endpoints except `/` require an API key via the `X-API-Key` header.
+
+**Session handling:** Streamable HTTP uses stateless `Mcp-Session-Id` headers (no in-memory session store), which is required for Cloudflare Workers where requests may hit different isolates.
+
+## Available Tools (18 Read-Only)
 
 > **Note:** Write/update/delete operations are disabled by default for safety. To enable them, uncomment the relevant tools in `src/index.ts`.
 
@@ -94,9 +117,11 @@ HighLevel's official MCP server requires one Private Integration Token (PIT) per
 - `opportunities_get-pipelines` - Get all pipelines
 - ~~`opportunities_update-opportunity`~~ - Update opportunity *(disabled)*
 
-### Calendars (2 tools)
+### Calendars (4 tools)
 
-- `calendars_get-calendar-events` - Get calendar events
+- `get-calendars` - List all calendars for a location (discover calendar IDs)
+- `calendars_get-calendars` - Same as `get-calendars` (canonical name)
+- `calendars_get-calendar-events` - Get calendar events; auto-discovers all calendars when no `calendarId`/`userId`/`groupId` is provided
 - `calendars_get-appointment-notes` - Get appointment notes
 
 ### Locations (2 tools)
@@ -109,30 +134,6 @@ HighLevel's official MCP server requires one Private Integration Token (PIT) per
 - `payments_get-order-by-id` - Get payment order
 - `payments_list-transactions` - List transactions
 
-### Blogs (5 active, 2 disabled)
-
-- `blogs_get-blogs` - Get all blogs
-- `blogs_get-blog-post` - Get blog posts
-- `blogs_check-url-slug-exists` - Check URL slug
-- `blogs_get-all-blog-authors-by-location` - Get authors
-- `blogs_get-all-categories-by-location` - Get categories
-- ~~`blogs_create-blog-post`~~ - Create blog post *(disabled)*
-- ~~`blogs_update-blog-post`~~ - Update blog post *(disabled)*
-
-### Emails (1 active, 1 disabled)
-
-- `emails_fetch-template` - Get email templates
-- ~~`emails_create-template`~~ - Create email template *(disabled)*
-
-### Social Media (4 active, 2 disabled)
-
-- `socialmediaposting_get-account` - Get social accounts
-- `socialmediaposting_get-social-media-statistics` - Get analytics
-- `socialmediaposting_get-post` - Get post by ID
-- `socialmediaposting_get-posts` - List all posts
-- ~~`socialmediaposting_create-post`~~ - Create post *(disabled)*
-- ~~`socialmediaposting_edit-post`~~ - Edit post *(disabled)*
-
 ### Utility (2 tools)
 
 - `cache_get-stats` - Get cache statistics for debugging
@@ -143,7 +144,7 @@ HighLevel's official MCP server requires one Private Integration Token (PIT) per
 - Node.js 18+ (for local development)
 - Cloudflare Workers account
 - Supabase account with HighLevel OAuth tokens
-- TypingMind or another MCP-compatible client
+- TypingMind, ClickUp Brain, or another MCP-compatible client
 
 ### Database Schema
 
@@ -191,32 +192,23 @@ npm install
 
 ### 3. Configure Environment Variables
 
-Create a `.dev.vars` file for local development:
+Copy `wrangler.jsonc.example` to `wrangler.jsonc` and create a `.dev.vars` file for local development:
 
 ```env
+API_KEY=your-secure-api-key
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_KEY=eyJhbGc...your-service-key
 HIGHLEVEL_API_BASE=https://services.leadconnectorhq.com
 TOKEN_CACHE_TTL=300000
+CLIENT_CACHE_TTL=600000
 ```
 
-For production, set these as Cloudflare Worker secrets:
+For production, set secrets via Wrangler (do not commit secrets to `wrangler.jsonc`):
 
 ```bash
+wrangler secret put API_KEY
 wrangler secret put SUPABASE_URL
 wrangler secret put SUPABASE_SERVICE_KEY
-```
-
-### 4. Update `wrangler.toml`
-
-```toml
-name = "highlevel-mcp-server"
-main = "src/index.ts"
-compatibility_date = "2024-01-01"
-
-[vars]
-HIGHLEVEL_API_BASE = "https://services.leadconnectorhq.com"
-TOKEN_CACHE_TTL = "300000"
 ```
 
 ## Development
@@ -256,13 +248,40 @@ wrangler deploy
 ### Configure Secrets
 
 ```bash
+wrangler secret put API_KEY
 wrangler secret put SUPABASE_URL
 wrangler secret put SUPABASE_SERVICE_KEY
 ```
 
+### Verify Deployment
+
+```bash
+curl https://your-worker.workers.dev/
+```
+
+Expected response:
+
+```json
+{
+  "name": "HighLevel CRM Multi-Account MCP Server",
+  "version": "1.0.2",
+  "status": "running",
+  "toolCount": 18,
+  "calendarTools": ["calendars_get-calendars", "get-calendars", "calendars_get-calendar-events", "calendars_get-appointment-notes"],
+  "endpoints": { "sse": "/sse", "mcp": "/mcp" }
+}
+```
+
 ## Usage
 
-### Configure in TypingMind
+### Configure in ClickUp Brain (Streamable HTTP)
+
+- **URL:** `https://your-worker.workers.dev/mcp`
+- **Auth:** `X-API-Key` header with your API key
+
+After connecting, disconnect and reconnect if tools don't appear — clients cache the tool list from `tools/list`.
+
+### Configure in TypingMind (Legacy SSE)
 
 Add to your TypingMind MCP configuration:
 
@@ -270,7 +289,7 @@ Add to your TypingMind MCP configuration:
 {
 	"mcpServers": {
 		"highlevel": {
-			"url": "https://your-worker.workers.dev/mcp",
+			"url": "https://your-worker.workers.dev/sse",
 			"transport": "sse",
 			"name": "HighLevel CRM (All Clients)"
 		}
@@ -280,54 +299,39 @@ Add to your TypingMind MCP configuration:
 
 ### Example Queries
 
+**List available clients:**
+
+```
+User: "What HighLevel clients are available?"
+```
+
+**Discover calendars, then fetch events:**
+
+```
+User: "Pull Bear Construction's calendar events for this week"
+```
+
+The AI will call `get-calendars` (or `calendars_get-calendar-events` with auto-discovery) and then fetch events for the date range.
+
+**Multi-account audit:**
+
+```
+User: "Check all GHL clients with no bookings this month"
+```
+
+The AI iterates clients, discovers calendars, and aggregates booking counts across accounts.
+
 **Using Client Name:**
 
 ```
 User: "Get all contacts for ABC Remodeling"
 ```
 
-The AI will call:
-
-```json
-{
-	"tool": "contacts_get-contacts",
-	"arguments": {
-		"clientName": "ABC Remodeling"
-	}
-}
-```
-
 **Using Location ID:**
 
 ```
-User: "Send a text message to contact_123 in location LN27DIXpeAMiwdjXhDZw"
+User: "Get location details for LN27DIXpeAMiwdjXhDZw"
 ```
-
-The AI will call:
-
-```json
-{
-	"tool": "conversations_send-a-new-message",
-	"arguments": {
-		"locationId": "LN27DIXpeAMiwdjXhDZw",
-		"contactId": "contact_123",
-		"type": "SMS",
-		"message": "Your message here"
-	}
-}
-```
-
-**Complex Workflow:**
-
-```
-User: "Find all opportunities in 'Follow Up' stage for XYZ Construction and send them a reminder email"
-```
-
-The AI will:
-
-1. Search opportunities with `clientName="XYZ Construction"`, `status="Follow Up"`
-2. Get contact details for each opportunity
-3. Send email via `conversations_send-a-new-message`
 
 ## Performance
 
@@ -360,7 +364,34 @@ The server provides user-friendly error messages:
 - `"HighLevel API rate limit exceeded"` - Rate limit hit
 - `"HighLevel API temporarily unavailable"` - API down
 
+## Production Debugging
+
+Structured JSON logs are emitted for `wrangler tail`:
+
+```bash
+wrangler tail
+```
+
+Key log events: `request.received`, `route.matched`, `mcp.method.parsed`, `mcp.tools.call`, `mcp.response.sent`, `mcp.session.created`, `auth.failed`.
+
 ## Troubleshooting
+
+### Issue: "Session not found" (ClickUp / Streamable HTTP)
+
+**Cause:** Client is using a stale tool list or an old server build.
+
+**Fix:**
+
+1. Verify health check shows current `version` and `toolCount`
+2. Disconnect and reconnect the MCP integration in ClickUp
+3. Ensure you are using `POST /mcp`, not `/sse`
+
+### Issue: "No calendars" or missing calendar IDs
+
+**Fix:**
+
+- Use `get-calendars` or `calendars_get-calendars` to list calendar IDs
+- Or call `calendars_get-calendar-events` with only `startTime`/`endTime` — it auto-discovers all calendars
 
 ### Issue: "No access token for location"
 
@@ -451,28 +482,17 @@ The server provides user-friendly error messages:
 ```
 highlevel-mcp-server/
 ├── src/
-│   ├── index.ts                 # Main MCP server entry point
-│   ├── tools/
-│   │   ├── contacts.ts          # Contact tools (10)
-│   │   ├── conversations.ts     # Conversation tools (3)
-│   │   ├── opportunities.ts     # Opportunity tools (4)
-│   │   ├── calendars.ts         # Calendar tools (2)
-│   │   ├── locations.ts         # Location tools (2)
-│   │   ├── payments.ts          # Payment tools (2)
-│   │   ├── blogs.ts             # Blog tools (7)
-│   │   ├── emails.ts            # Email tools (2)
-│   │   └── social-media.ts      # Social media tools (6)
-│   ├── lib/
-│   │   ├── supabase.ts          # Supabase client
-│   │   ├── token-manager.ts     # Token caching logic
-│   │   ├── highlevel-client.ts  # HighLevel API client
-│   │   └── client-resolver.ts   # Client name → location ID
-│   └── types/
-│       └── index.ts             # TypeScript types
-├── tests/
-│   ├── tools/                   # Tool tests
-│   └── lib/                     # Library tests
-├── wrangler.toml                # Cloudflare Workers config
+│   ├── index.ts                 # MCP server, tool definitions, routing
+│   └── lib/
+│       ├── supabase.ts          # Supabase client
+│       ├── token-manager.ts     # Token caching logic
+│       ├── highlevel-client.ts  # HighLevel API client
+│       ├── client-resolver.ts   # Client name → location ID
+│       └── response-formatter.ts # Human-readable tool output
+├── test/
+│   └── index.spec.ts
+├── postman/                     # API test collections
+├── wrangler.jsonc.example       # Cloudflare Workers config template
 ├── package.json
 ├── tsconfig.json
 └── README.md
@@ -499,24 +519,19 @@ Contributions are welcome! Please follow these guidelines:
 
 ### Phase 2: Tools Implementation ✅
 
-- [x] Implement all 38 tool schemas (26 read-only active, 12 write ops disabled)
+- [x] 18 read-only tool schemas (12 write ops disabled in source)
 - [x] HighLevel API endpoint mappings
 - [x] Request/response formatting
-- [ ] Individual tool testing
+- [x] Calendar discovery tools (`get-calendars`, auto-discovery in events)
 
-### Phase 3: Polish (In Progress)
+### Phase 3: Transport & Production ✅
 
-- [ ] Comprehensive error handling
-- [ ] Performance optimization
-- [ ] Documentation
-- [ ] Integration testing
-
-### Phase 4: Production
-
-- [ ] Production deployment
-- [ ] Team training
-- [ ] Monitoring setup
-- [ ] User acceptance testing
+- [x] Streamable HTTP transport (`POST /mcp`)
+- [x] Legacy SSE transport preserved (`/sse`)
+- [x] Stateless session handling for Cloudflare Workers
+- [x] Structured `wrangler tail` logging
+- [x] ClickUp Brain integration tested
+- [x] Production deployment
 
 ## Future Enhancements
 
@@ -549,7 +564,8 @@ MIT License - see [LICENSE](LICENSE) file for details
 
 - [Google Ads MCP Server](https://github.com/isaganiesteron/google-ads-mcp) - MCP server for Google Ads
 - [Meta Ads MCP Server](https://github.com/isaganiesteron/meta-ads-mcp) - MCP server for Meta Ads
-- [TypingMind](https://typingmind.com/) - AI chat interface with MCP support
+- [TypingMind](https://typingmind.com/) - AI chat interface with MCP support (SSE)
+- [ClickUp](https://clickup.com/) - Project management with Brain AI (Streamable HTTP)
 
 ---
 

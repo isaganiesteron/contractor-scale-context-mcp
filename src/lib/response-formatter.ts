@@ -43,6 +43,7 @@ export function formatResponse(endpoint: string, data: unknown): string {
 		// Calendars
 		{ pattern: /^\/calendars\/events/, formatter: formatCalendarEvents },
 		{ pattern: /^\/calendars\/appointments\/[^/]+\/notes/, formatter: formatAppointmentNotes },
+		{ pattern: /^\/calendars\/\/?$/, formatter: formatCalendarsList },
 
 		// Locations
 		{ pattern: /^\/locations\/[^/]+\/customFields/, formatter: formatCustomFields },
@@ -440,6 +441,44 @@ function formatPipelines(data: unknown): string {
 // CALENDAR FORMATTERS
 // ============================================================================
 
+interface Calendar {
+	id?: string;
+	name?: string;
+	calendarType?: string;
+	description?: string;
+	groupId?: string;
+	isActive?: boolean;
+}
+
+interface CalendarsListResponse {
+	calendars?: Calendar[];
+}
+
+function formatCalendarsList(data: unknown): string {
+	const response = data as CalendarsListResponse;
+	const calendars = response.calendars || [];
+
+	if (calendars.length === 0) {
+		return 'No calendars found for this location.';
+	}
+
+	const lines: string[] = [`Found ${calendars.length} calendar(s):`];
+
+	calendars.forEach((calendar, index) => {
+		const type = calendar.calendarType ? ` (${calendar.calendarType})` : '';
+		const status = calendar.isActive === false ? ' [inactive]' : '';
+		lines.push(`${index + 1}. ${calendar.name || 'Unnamed Calendar'}${type}${status}`);
+		if (calendar.id) lines.push(`   ID: ${calendar.id}`);
+		if (calendar.groupId) lines.push(`   Group ID: ${calendar.groupId}`);
+		if (calendar.description) lines.push(`   ${calendar.description}`);
+	});
+
+	lines.push('');
+	lines.push('Use a calendar ID with calendars_get-calendar-events to fetch events.');
+
+	return lines.join('\n');
+}
+
 interface CalendarEvent {
 	id?: string;
 	title?: string;
@@ -457,14 +496,25 @@ interface CalendarEventsResponse {
 }
 
 function formatCalendarEvents(data: unknown): string {
-	const response = data as CalendarEventsResponse;
+	const response = data as CalendarEventsResponse & {
+		meta?: { calendarsQueried?: { id: string; name?: string; eventCount: number }[]; autoDiscovered?: boolean };
+	};
 	const events = response.events || [];
 
 	if (events.length === 0) {
+		if (response.meta?.autoDiscovered && response.meta.calendarsQueried?.length) {
+			const names = response.meta.calendarsQueried.map((c) => c.name || c.id).join(', ');
+			return `No calendar events found in the specified time range. Queried ${response.meta.calendarsQueried.length} calendar(s): ${names}.`;
+		}
 		return 'No calendar events found in the specified time range.';
 	}
 
 	const lines: string[] = [`Found ${events.length} event(s):`];
+
+	if (response.meta?.autoDiscovered && response.meta.calendarsQueried?.length) {
+		lines.push(`(Auto-discovered from ${response.meta.calendarsQueried.length} calendar(s))`);
+		lines.push('');
+	}
 
 	events.forEach((event, index) => {
 		const status = event.appointmentStatus ? ` [${event.appointmentStatus}]` : '';
@@ -477,6 +527,7 @@ function formatCalendarEvents(data: unknown): string {
 		}
 
 		if (event.id) lines.push(`   ID: ${event.id}`);
+		if (event.calendarId) lines.push(`   Calendar ID: ${event.calendarId}`);
 	});
 
 	return lines.join('\n');

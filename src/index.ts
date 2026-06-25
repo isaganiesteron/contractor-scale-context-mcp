@@ -26,9 +26,9 @@ import {
  */
 const CONFIG = {
 	serverName: 'highlevel-multi-account-mcp',
-	serverVersion: '1.0.0',
+	serverVersion: '1.0.2',
 	serverDescription: 'HighLevel CRM Multi-Account MCP Server',
-	protocolVersion: '2024-11-05',
+	protocolVersion: '2025-03-26', // previously '2024-11-05'
 	keepAliveInterval: 30000, // 30 seconds
 	// API Key Authentication
 	requireApiKey: true, // Set to false to disable API key requirement
@@ -501,21 +501,67 @@ const contactsTools: Tool[] = [
 
 /**
  * ============================================================================
- * CALENDARS TOOLS (2 tools)
+ * CALENDARS TOOLS (4 tools)
  * ============================================================================
  */
 
+async function handleGetCalendars(args: Record<string, unknown>, env: HighLevelEnv): Promise<ToolResult> {
+	const context = await resolveClientContext({ clientName: args.clientName as string, locationId: args.locationId as string }, env);
+	const queryParams: Record<string, string | boolean | undefined> = {
+		locationId: context.locationId,
+		groupId: args.groupId as string | undefined,
+	};
+	if (args.showDrafted !== undefined) {
+		queryParams.showDrafted = args.showDrafted as boolean;
+	}
+
+	return executeHighLevelTool(
+		{ locationId: context.locationId },
+		{
+			method: 'GET',
+			endpoint: '/calendars/',
+			queryParams,
+		},
+		env
+	);
+}
+
+const getCalendarsInputSchema = {
+	type: 'object',
+	properties: {
+		...CLIENT_IDENTIFIER_PROPERTIES,
+		groupId: { type: 'string', description: 'Optional group ID to filter calendars' },
+		showDrafted: {
+			type: 'boolean',
+			description: 'Include drafted/inactive calendars (default: false)',
+		},
+	},
+	required: [] as string[],
+};
+
 const calendarsTools: Tool[] = [
 	{
+		name: 'calendars_get-calendars',
+		description: `List all calendars for a location. Returns calendar IDs needed by calendars_get-calendar-events. ${CLIENT_ID_NOTE}`,
+		inputSchema: getCalendarsInputSchema,
+		handler: handleGetCalendars,
+	},
+	{
+		name: 'get-calendars',
+		description: `List all calendars for a HighLevel location. Returns calendar IDs, names, and group IDs. Use before fetching calendar events. ${CLIENT_ID_NOTE}`,
+		inputSchema: getCalendarsInputSchema,
+		handler: handleGetCalendars,
+	},
+	{
 		name: 'calendars_get-calendar-events',
-		description: `Get calendar events for a location. ${CLIENT_ID_NOTE}`,
+		description: `Get calendar events for a location within a date range. If calendarId, userId, and groupId are all omitted, automatically discovers all calendars for the location and fetches events from each. ${CLIENT_ID_NOTE}`,
 		inputSchema: {
 			type: 'object',
 			properties: {
 				...CLIENT_IDENTIFIER_PROPERTIES,
 				startTime: { type: 'string', description: 'Start time in ISO 8601 format (e.g., 2024-01-01T00:00:00Z)' },
 				endTime: { type: 'string', description: 'End time in ISO 8601 format' },
-				calendarId: { type: 'string', description: 'Optional calendar ID to filter events' },
+				calendarId: { type: 'string', description: 'Optional calendar ID. If omitted (with userId/groupId), events are fetched from all calendars.' },
 				userId: { type: 'string', description: 'Optional user ID to filter events' },
 				groupId: { type: 'string', description: 'Optional group ID to filter events' },
 			},
@@ -526,29 +572,98 @@ const calendarsTools: Tool[] = [
 			const calendarId = args.calendarId as string | undefined;
 			const userId = args.userId as string | undefined;
 			const groupId = args.groupId as string | undefined;
+			const startTime = args.startTime as string;
+			const endTime = args.endTime as string;
 
-			if (!calendarId && !userId && !groupId) {
-				return createErrorResult('Either calendarId, userId, or groupId is required to fetch calendar events.');
+			if (calendarId || userId || groupId) {
+				const queryParams: Record<string, string | undefined> = {
+					locationId: context.locationId,
+					startTime,
+					endTime,
+				};
+
+				if (calendarId) queryParams.calendarId = calendarId;
+				if (userId) queryParams.userId = userId;
+				if (groupId) queryParams.groupId = groupId;
+
+				return executeHighLevelTool(
+					{ locationId: context.locationId },
+					{
+						method: 'GET',
+						endpoint: '/calendars/events',
+						queryParams,
+					},
+					env
+				);
 			}
 
-			const queryParams: Record<string, string | undefined> = {
-				locationId: context.locationId,
-				startTime: args.startTime as string,
-				endTime: args.endTime as string,
-			};
-
-			if (calendarId) queryParams.calendarId = calendarId;
-			if (userId) queryParams.userId = userId;
-			if (groupId) queryParams.groupId = groupId;
-
-			return executeHighLevelTool(
-				{ locationId: context.locationId },
+			// No filter ID provided — discover calendars and fetch events from each
+			const RATE_LIMIT_DELAY_MS = 150;
+			const calendarsResponse = await makeHighLevelRequest<{ calendars?: { id?: string; name?: string }[] }>(
+				context,
 				{
 					method: 'GET',
-					endpoint: '/calendars/events',
-					queryParams,
+					endpoint: '/calendars/',
+					queryParams: { locationId: context.locationId },
 				},
 				env
+			);
+
+			const calendars = (calendarsResponse.calendars || []).filter((c) => c.id);
+			if (calendars.length === 0) {
+				return createErrorResult('No calendars found for this location. Cannot fetch events.');
+			}
+
+			const allEvents: unknown[] = [];
+			const calendarsQueried: { id: string; name?: string; eventCount: number }[] = [];
+
+			for (let i = 0; i < calendars.length; i++) {
+				if (i > 0) {
+					await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_DELAY_MS));
+				}
+
+				const cal = calendars[i];
+				const calId = cal.id!;
+
+				try {
+					const pageResponse = await makeHighLevelRequest<{ events?: unknown[] }>(
+						context,
+						{
+							method: 'GET',
+							endpoint: '/calendars/events',
+							queryParams: {
+								locationId: context.locationId,
+								startTime,
+								endTime,
+								calendarId: calId,
+							},
+						},
+						env
+					);
+
+					const events = pageResponse.events || [];
+					allEvents.push(...events);
+					calendarsQueried.push({ id: calId, name: cal.name, eventCount: events.length });
+				} catch (error) {
+					if (allEvents.length > 0) {
+						return createErrorResult(
+							`Error fetching events for calendar "${cal.name || calId}": ${error instanceof Error ? error.message : 'Unknown error'}. Successfully fetched ${allEvents.length} event(s) before the error.`
+						);
+					}
+					throw error;
+				}
+			}
+
+			return createSuccessResult(
+				{
+					events: allEvents,
+					meta: {
+						fetched: allEvents.length,
+						calendarsQueried,
+						autoDiscovered: true,
+					},
+				},
+				'/calendars/events'
 			);
 		},
 	},
@@ -1416,7 +1531,7 @@ const utilityTools: Tool[] = [
 
 /**
  * ============================================================================
- * COMBINED TOOLS ARRAY - 26 READ-ONLY tools (24 HighLevel + 2 Utility)
+ * COMBINED TOOLS ARRAY - 18 READ-ONLY tools (16 HighLevel + 2 Utility)
  * Note: 12 write/update/delete tools are commented out above for safety.
  * Uncomment them when ready to enable write operations.
  * ============================================================================
@@ -1513,14 +1628,32 @@ function validateApiKey(request: Request, env: Env): { valid: boolean; error?: R
 	return { valid: true };
 }
 
+const MCP_SESSION_HEADER = 'Mcp-Session-Id';
+
+/** Structured logging for wrangler tail production debugging */
+function logInfo(event: string, details?: Record<string, unknown>): void {
+	console.log(JSON.stringify({ level: 'info', event, ...details }));
+}
+
+function logError(event: string, error: unknown, details?: Record<string, unknown>): void {
+	const errorMessage = error instanceof Error ? error.message : String(error);
+	const stack = error instanceof Error ? error.stack : undefined;
+	console.error(JSON.stringify({ level: 'error', event, errorMessage, stack, ...details }));
+}
+
 // Session interface for SSE connections
 interface Session {
 	writer: WritableStreamDefaultWriter<Uint8Array>;
 	encoder: TextEncoder;
 }
 
-// Store active sessions
-const sessions = new Map<string, Session>();
+// Store active SSE sessions (TypingMind legacy transport)
+const sseSessions = new Map<string, Session>();
+
+/** Validate Mcp-Session-Id format (stateless — no in-memory lookup on Workers) */
+function isValidMcpSessionId(sessionId: string): boolean {
+	return sessionId.length > 0 && sessionId.length <= 128;
+}
 
 export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
@@ -1529,26 +1662,36 @@ export default {
 		// CORS headers - modify if you need to restrict origins
 		const corsHeaders = {
 			'Access-Control-Allow-Origin': '*', // Change to specific domain if needed
-			'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-			'Access-Control-Allow-Headers': 'Content-Type, Accept, X-API-Key, Authorization',
+			'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+			'Access-Control-Allow-Headers': 'Content-Type, Accept, X-API-Key, Authorization, Mcp-Session-Id, MCP-Protocol-Version',
+			'Access-Control-Expose-Headers': 'Mcp-Session-Id',
 		};
 
-		console.log(`${request.method} ${url.pathname}`);
+		logInfo('request.received', {
+			method: request.method,
+			pathname: url.pathname,
+			mcpSessionId: request.headers.get(MCP_SESSION_HEADER),
+		});
 
 		// Handle CORS preflight
 		if (request.method === 'OPTIONS') {
+			logInfo('route.matched', { endpoint: 'OPTIONS preflight', method: request.method, pathname: url.pathname });
 			return new Response(null, { headers: corsHeaders });
 		}
 
 		// Health check endpoint (no API key required)
 		if (url.pathname === '/' || url.pathname === '') {
+			logInfo('route.matched', { endpoint: 'health', method: request.method, pathname: url.pathname });
 			return new Response(
 				JSON.stringify({
 					name: CONFIG.serverDescription,
 					version: CONFIG.serverVersion,
 					status: 'running',
+					toolCount: TOOLS.length,
+					calendarTools: TOOLS.filter((t) => t.name.includes('calendar') || t.name === 'get-calendars').map((t) => t.name),
 					endpoints: {
 						sse: '/sse',
+						mcp: '/mcp',
 					},
 				}),
 				{
@@ -1564,6 +1707,12 @@ export default {
 		const apiKeyValidation = validateApiKey(request, env);
 		if (!apiKeyValidation.valid) {
 			const errorText = await apiKeyValidation.error!.text();
+			logInfo('auth.failed', {
+				method: request.method,
+				pathname: url.pathname,
+				status: apiKeyValidation.error!.status,
+				response: errorText,
+			});
 			return new Response(errorText, {
 				status: apiKeyValidation.error!.status,
 				headers: {
@@ -1575,6 +1724,7 @@ export default {
 
 		// SSE endpoint - GET only
 		if (url.pathname === '/sse' && request.method === 'GET') {
+			logInfo('route.matched', { endpoint: 'sse GET', method: request.method, pathname: url.pathname });
 			const { readable, writable } = new TransformStream();
 			const writer = writable.getWriter();
 			const encoder = new TextEncoder();
@@ -1583,8 +1733,8 @@ export default {
 			const sessionId: string = crypto.randomUUID().replace(/-/g, '');
 
 			// Store session
-			sessions.set(sessionId, { writer, encoder });
-			console.log('Created SSE session:', sessionId);
+			sseSessions.set(sessionId, { writer, encoder });
+			logInfo('sse.session.created', { sessionId });
 
 			// Send endpoint immediately
 			(async () => {
@@ -1597,12 +1747,12 @@ export default {
 							await writer.write(encoder.encode(': ping\n\n'));
 						} catch {
 							clearInterval(keepAlive);
-							sessions.delete(sessionId);
+							sseSessions.delete(sessionId);
 						}
 					}, CONFIG.keepAliveInterval);
 				} catch (error) {
-					console.error('SSE error:', error);
-					sessions.delete(sessionId);
+					logError('sse.session.error', error, { sessionId });
+					sseSessions.delete(sessionId);
 				}
 			})();
 
@@ -1618,20 +1768,32 @@ export default {
 
 		// Handle POST to /sse (some clients do this for direct HTTP)
 		if (url.pathname === '/sse' && request.method === 'POST') {
-			console.log('Received POST to /sse - redirecting to message handler');
+			logInfo('route.matched', { endpoint: 'sse POST', method: request.method, pathname: url.pathname });
 			// Treat this as a direct message without session
-			return handleMessage(request, corsHeaders, null, env);
+			return handleMessage(request, corsHeaders, null, env, 'sse POST');
 		}
 
 		// Messages endpoint with session
 		if (url.pathname === '/sse/message' && request.method === 'POST') {
 			const sessionId = url.searchParams.get('sessionId');
-			console.log('Received POST to /sse/message with sessionId:', sessionId);
+			logInfo('route.matched', {
+				endpoint: 'sse/message POST',
+				method: request.method,
+				pathname: url.pathname,
+				sessionId,
+			});
 
-			const session = sessions.get(sessionId || '') ?? null;
-			return handleMessage(request, corsHeaders, session, env);
+			const session = sseSessions.get(sessionId || '') ?? null;
+			return handleMessage(request, corsHeaders, session, env, 'sse/message POST');
 		}
 
+		// Streamable HTTP MCP endpoint
+		if (url.pathname === '/mcp' && (request.method === 'POST' || request.method === 'DELETE')) {
+			logInfo('route.matched', { endpoint: `mcp ${request.method}`, method: request.method, pathname: url.pathname });
+			return handleMcpRequest(request, corsHeaders, env);
+		}
+
+		logInfo('route.not_found', { method: request.method, pathname: url.pathname });
 		return new Response('Not Found', {
 			status: 404,
 			headers: corsHeaders,
@@ -1639,23 +1801,101 @@ export default {
 	},
 };
 
-// Centralized message handler
-async function handleMessage(request: Request, corsHeaders: Record<string, string>, session: Session | null, env: Env) {
+/** Streamable HTTP MCP transport — stateless session management for Cloudflare Workers */
+async function handleMcpRequest(request: Request, corsHeaders: Record<string, string>, env: Env): Promise<Response> {
+	const sessionIdHeader = request.headers.get(MCP_SESSION_HEADER);
+
+	if (request.method === 'DELETE') {
+		if (sessionIdHeader && isValidMcpSessionId(sessionIdHeader)) {
+			logInfo('mcp.session.terminated', { sessionId: sessionIdHeader, mode: 'stateless' });
+			return new Response(null, { status: 200, headers: corsHeaders });
+		}
+		logInfo('mcp.session.terminate.invalid', { sessionId: sessionIdHeader });
+		return new Response(null, { status: 404, headers: corsHeaders });
+	}
+
+	const body = await request.text();
+	let message: { method?: string; id?: unknown };
 	try {
-		const body = await request.text();
-		console.log('Received body:', body);
+		message = JSON.parse(body);
+	} catch (parseError) {
+		logError('mcp.parse.error', parseError, { endpoint: 'mcp POST', body });
+		return new Response(
+			JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }),
+			{ status: 400, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
+		);
+	}
+
+	let mcpSessionId: string | null = sessionIdHeader;
+
+	if (message.method === 'initialize') {
+		mcpSessionId = crypto.randomUUID();
+		logInfo('mcp.session.created', { sessionId: mcpSessionId, mode: 'stateless' });
+	} else if (!sessionIdHeader || !isValidMcpSessionId(sessionIdHeader)) {
+		const errorMessage = sessionIdHeader ? 'Invalid Mcp-Session-Id' : 'Mcp-Session-Id header required';
+		logInfo('mcp.session.invalid', { sessionId: sessionIdHeader, mcpMethod: message.method, status: 400 });
+		return new Response(JSON.stringify({ error: errorMessage }), {
+			status: 400,
+			headers: { 'Content-Type': 'application/json', ...corsHeaders },
+		});
+	}
+
+	const responseHeaders: Record<string, string> = { ...corsHeaders };
+	if (mcpSessionId) {
+		responseHeaders[MCP_SESSION_HEADER] = mcpSessionId;
+	}
+
+	logInfo('mcp.session.active', {
+		sessionId: mcpSessionId,
+		mcpMethod: message.method,
+		isNewSession: message.method === 'initialize',
+	});
+
+	return handleMessageFromBody(body, responseHeaders, null, env, 'mcp POST', mcpSessionId);
+}
+
+// Centralized message handler (SSE routes — reads body from request)
+async function handleMessage(
+	request: Request,
+	corsHeaders: Record<string, string>,
+	session: Session | null,
+	env: Env,
+	endpointLabel = 'unknown'
+) {
+	const body = await request.text();
+	return handleMessageFromBody(body, corsHeaders, session, env, endpointLabel, null);
+}
+
+// Core MCP message processing
+async function handleMessageFromBody(
+	body: string,
+	corsHeaders: Record<string, string>,
+	session: Session | null,
+	env: Env,
+	endpointLabel: string,
+	mcpSessionId: string | null
+) {
+	try {
+		logInfo('mcp.body.received', {
+			endpoint: endpointLabel,
+			bodyLength: body.length,
+			body,
+			mcpSessionId,
+		});
 
 		let message;
 		try {
 			message = JSON.parse(body);
 		} catch (parseError) {
-			console.error('JSON parse error:', parseError);
+			logError('mcp.parse.error', parseError, { endpoint: endpointLabel, body });
 			const errorResponse = {
 				jsonrpc: '2.0',
 				id: null,
 				result: createErrorResult('Parse error'),
 			};
-			return new Response(JSON.stringify(errorResponse), {
+			const responseBody = JSON.stringify(errorResponse);
+			logInfo('mcp.response.sent', { endpoint: endpointLabel, status: 400, response: responseBody });
+			return new Response(responseBody, {
 				status: 400,
 				headers: {
 					'Content-Type': 'application/json',
@@ -1664,7 +1904,14 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 			});
 		}
 
-		console.log('Parsed message:', JSON.stringify(message));
+		const mcpMethod = message.method as string | undefined;
+		logInfo('mcp.method.parsed', {
+			endpoint: endpointLabel,
+			mcpMethod,
+			id: message.id ?? null,
+			hasSseSession: session !== null,
+			mcpSessionId,
+		});
 
 		let response: Record<string, unknown> | null = null;
 
@@ -1701,6 +1948,8 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 		else if (message.method === 'tools/call') {
 			const { name, arguments: args } = message.params;
 
+			logInfo('mcp.tools.call', { endpoint: endpointLabel, toolName: name, arguments: args });
+
 			// Find the tool by name
 			const tool = TOOLS.find((t: Tool) => t.name === name);
 
@@ -1712,7 +1961,9 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 						id: message.id,
 						result,
 					};
+					logInfo('mcp.tools.call.success', { endpoint: endpointLabel, toolName: name });
 				} catch (toolError: unknown) {
+					logError('mcp.tools.call.error', toolError, { endpoint: endpointLabel, toolName: name });
 					const messageText = toolError instanceof Error ? toolError.message : 'Tool execution failed';
 					response = {
 						jsonrpc: '2.0',
@@ -1721,6 +1972,7 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 					};
 				}
 			} else {
+				logInfo('mcp.tools.call.unknown', { endpoint: endpointLabel, toolName: name });
 				const messageText = `Unknown tool: ${name}`;
 				response = {
 					jsonrpc: '2.0',
@@ -1729,14 +1981,24 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 				};
 			}
 		}
+		// Handle ping
+		else if (message.method === 'ping') {
+			response = {
+				jsonrpc: '2.0',
+				id: message.id,
+				result: {},
+			};
+		}
 		// Handle notifications/initialized
 		else if (message.method === 'notifications/initialized') {
-			console.log('Received initialized notification');
+			logInfo('mcp.notification.initialized', { endpoint: endpointLabel });
+			logInfo('mcp.response.sent', { endpoint: endpointLabel, status: 204, response: null });
 			return new Response(null, {
 				status: 204,
 				headers: corsHeaders,
 			});
 		} else {
+			logInfo('mcp.method.unknown', { endpoint: endpointLabel, mcpMethod: message.method });
 			response = {
 				jsonrpc: '2.0',
 				id: message.id || null,
@@ -1744,20 +2006,29 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 			};
 		}
 
-		console.log('Sending response:', JSON.stringify(response));
+		const responseBody = response ? JSON.stringify(response) : null;
+		logInfo('mcp.response.sent', {
+			endpoint: endpointLabel,
+			mcpMethod,
+			status: response ? 200 : 204,
+			response: responseBody,
+			viaSse: session !== null,
+			mcpSessionId,
+		});
 
 		// If we have a session, send via SSE
 		if (session && response) {
 			try {
 				await session.writer.write(session.encoder.encode(`data: ${JSON.stringify(response)}\n\n`));
+				logInfo('mcp.response.sse.written', { endpoint: endpointLabel, mcpMethod });
 			} catch (sseError) {
-				console.error('SSE write error:', sseError);
+				logError('mcp.response.sse.error', sseError, { endpoint: endpointLabel, mcpMethod });
 			}
 		}
 
 		// Always return response directly for HTTP
 		if (response) {
-			return new Response(JSON.stringify(response), {
+			return new Response(responseBody!, {
 				status: 200,
 				headers: {
 					'Content-Type': 'application/json',
@@ -1771,13 +2042,15 @@ async function handleMessage(request: Request, corsHeaders: Record<string, strin
 			headers: corsHeaders,
 		});
 	} catch (error: unknown) {
-		console.error('Message handling error:', error);
+		logError('mcp.handler.error', error, { endpoint: endpointLabel });
 		const errorResponse = {
 			jsonrpc: '2.0',
 			id: null,
 			result: createErrorResult(error instanceof Error ? error.message : 'Internal error'),
 		};
-		return new Response(JSON.stringify(errorResponse), {
+		const responseBody = JSON.stringify(errorResponse);
+		logInfo('mcp.response.sent', { endpoint: endpointLabel, status: 500, response: responseBody });
+		return new Response(responseBody, {
 			status: 500,
 			headers: {
 				'Content-Type': 'application/json',
