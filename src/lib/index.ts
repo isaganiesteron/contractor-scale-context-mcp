@@ -1,34 +1,9 @@
 /**
- * ============================================================================
- * LIB EXPORTS - Central export point for all library modules
- * ============================================================================
+ * LIB EXPORTS
  */
 
-// Types
-export type {
-	HighLevelEnv,
-	CachedToken,
-	CachedClient,
-	LocationData,
-	MasterClientData,
-	ClientContext,
-	HighLevelApiError,
-	BaseToolInput,
-	ToolResult,
-	HighLevelRequestOptions,
-} from './types';
+export type { WorkerEnv, ToolResult, MasterClientData } from './types';
 
-// Supabase client
 export { getSupabaseClient } from './supabase';
-
-// Token Manager
-export { getAccessToken, clearTokenCache, getTokenCacheStats } from './token-manager';
-
-// Client Resolver
-export { resolveLocationId, clearClientCache, getClientCacheStats } from './client-resolver';
-
-// HighLevel API Client
-export { resolveClientContext, makeHighLevelRequest, executeHighLevelTool, createSuccessResult, createErrorResult, fetchAllPages } from './highlevel-client';
-
-// Response Formatter
-export { formatResponse } from './response-formatter';
+export { resolveLocationId, resolveClientName } from './client-resolver';
+export { createSuccessResult, createErrorResult } from './tool-result';

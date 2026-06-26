@@ -1,37 +1,21 @@
-# HighLevel MCP Server
+# Contractor Scale Context MCP Server
 
-Multi-account HighLevel CRM MCP server with OAuth integration for managing 30+ sub-accounts through a unified interface.
+Internal MCP server for Contractor Scale client context, meeting records, and strategy summaries. Built on Cloudflare Workers with Supabase and the Contractor Scale context API.
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/isaganiesteron/highlevel-mcp-server)
+[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/isaganiesteron/contractor-scale-context-mcp)
 
 ## Overview
 
-This MCP (Model Context Protocol) server enables AI agents like TypingMind, ClickUp Brain, and other MCP clients to interact with multiple HighLevel CRM sub-accounts through a single unified interface. Instead of managing 30+ Private Integration Tokens (PITs), this server leverages your existing OAuth tokens stored in Supabase.
+This MCP (Model Context Protocol) server gives AI agents like TypingMind, ClickUp Brain, and other MCP clients access to Contractor Scale internal context — client background, meeting transcripts, and team huddles — through a single connection.
 
 ### Key Features
 
-- 🔐 **OAuth Integration** - Uses existing access tokens from Supabase
-- 🏢 **Multi-Account Support** - Manage 30+ HighLevel sub-accounts through one connection
-- ⚡ **18 Read-Only API Tools** - Contacts, conversations, opportunities, calendars, locations, payments, and utilities (write operations disabled by default)
-- 🔌 **Dual Transport** - Streamable HTTP (`POST /mcp`) for modern clients + legacy SSE (`GET /sse`) for TypingMind
-- 🚀 **Cloudflare Workers** - Serverless, stateless session handling across worker isolates
-- 💾 **Smart Caching** - 5-minute token cache for optimal performance
-- 🎯 **Client-Friendly** - Use client names or location IDs interchangeably
-- 📋 **Calendar Discovery** - `get-calendars` / `calendars_get-calendars` tools plus auto-discovery in `calendars_get-calendar-events`
-
-### Why This Exists
-
-HighLevel's official MCP server requires one Private Integration Token (PIT) per sub-account. For agencies managing 30+ clients, this means:
-
-- ❌ Manually creating 30+ PITs through the UI
-- ❌ Managing 30+ separate MCP connections
-- ❌ No programmatic token management
-
-**Our solution:**
-
-- ✅ Reuse existing OAuth tokens from your Supabase database
-- ✅ One MCP connection for all clients
-- ✅ Automatic token management with caching
+- 📋 **3 Context Tools** — List clients, fetch full client context, search meetings
+- 🔌 **Dual Transport** — Streamable HTTP (`POST /mcp`) for modern clients + legacy SSE (`GET /sse`) for TypingMind
+- 🚀 **Cloudflare Workers** — Serverless, stateless session handling across worker isolates
+- 🗄️ **Supabase Integration** — Client lookup via `master_clients`, meeting search via `meetings`
+- 🌐 **Context API** — Full client summaries from `contractor-scale-api.onrender.com`
+- 🔐 **Dual API Key Auth** — `API_KEY` for MCP clients; `CONTEXT_API_KEY` for the context API
 
 ## Architecture
 
@@ -46,28 +30,25 @@ HighLevel's official MCP server requires one Private Integration Token (PIT) per
                │
 ┌──────────────▼────────────────────────┐
 │ Cloudflare Worker                     │
+│  API_KEY (inbound)                    │
 │ ┌───────────────────────────────────┐ │
-│ │ Token Manager (5min cache)        │ │
-│ └───────────────┬───────────────────┘ │
-│                 │                       │
-│ ┌───────────────▼───────────────────┐ │
-│ │ 18 Read-Only API Tools            │ │
+│ │ 3 Context Tools                   │ │
+│ │  • list_clients                   │ │
+│ │  • get_client_context             │ │
+│ │  • get_meetings                   │ │
 │ └───────────────┬───────────────────┘ │
 └─────────────────┼─────────────────────┘
                   │
-          ┌───────▼────────┐
-          │   Supabase     │
-          │ ┌────────────┐ │
-          │ │ locations  │ │
-          │ │ - access_  │ │
-          │ │   token    │ │
-          │ └────────────┘ │
-          └────────────────┘
-                  │
-          ┌───────▼──────────────┐
-          │ HighLevel REST API   │
-          │ 30+ Sub-Accounts     │
-          └──────────────────────┘
+        ┌─────────┴──────────┐
+        │                    │
+┌───────▼────────┐  ┌────────▼──────────────────────────────┐
+│   Supabase     │  │ Contractor Scale Context API          │
+│ ┌────────────┐ │  │ contractor-scale-api.onrender.com     │
+│ │master_     │ │  │ GET /client-context/{client}          │
+│ │ clients    │ │  │ Header: X-API-Key: CONTEXT_API_KEY    │
+│ │meetings    │ │  └───────────────────────────────────────┘
+│ └────────────┘ │
+└────────────────┘
 ```
 
 ## Endpoints
@@ -81,96 +62,98 @@ HighLevel's official MCP server requires one Private Integration Token (PIT) per
 | `/sse` | POST | Direct MCP message (no session) |
 | `/sse/message` | POST | MCP message with SSE session |
 
-**Health check response** includes `version`, `toolCount`, `calendarTools`, and available `endpoints`.
+**Health check response** includes `version`, `toolCount`, `tools`, and available `endpoints`.
 
-**MCP protocol version:** `2025-03-26` (previously `2024-11-05`)
+**MCP protocol version:** `2025-03-26`
 
-**Authentication:** All endpoints except `/` require an API key via the `X-API-Key` header.
+**Authentication:**
+
+- MCP endpoints (`/mcp`, `/sse`) require `X-API-Key: API_KEY` (except health check `/`)
+- `get_client_context` calls the context API with `X-API-Key: CONTEXT_API_KEY`
 
 **Session handling:** Streamable HTTP uses stateless `Mcp-Session-Id` headers (no in-memory session store), which is required for Cloudflare Workers where requests may hit different isolates.
 
-## Available Tools (18 Read-Only)
+## Available Tools (3)
 
-> **Note:** Write/update/delete operations are disabled by default for safety. To enable them, uncomment the relevant tools in `src/index.ts`.
+### `list_clients`
 
-### Contacts (3 active, 5 disabled)
+List all available client names from the `master_clients` table. Use these names with `clientName` in other tools.
 
-- `contacts_get-contact` - Fetch contact details
-- `contacts_get-contacts` - List all contacts
-- `contacts_get-all-tasks` - Get contact tasks
-- ~~`contacts_create-contact`~~ - Create new contact *(disabled)*
-- ~~`contacts_update-contact`~~ - Update contact *(disabled)*
-- ~~`contacts_upsert-contact`~~ - Create or update contact *(disabled)*
-- ~~`contacts_add-tags`~~ - Add tags to contact *(disabled)*
-- ~~`contacts_remove-tags`~~ - Remove tags from contact *(disabled)*
+**Input:** none
 
-### Conversations (2 active, 1 disabled)
+### `get_client_context`
 
-- `conversations_search-conversation` - Search conversations
-- `conversations_get-messages` - Get conversation messages
-- ~~`conversations_send-a-new-message`~~ - Send SMS/Email/WhatsApp *(disabled)*
+Get the full context summary for a client including meetings, messages, and overall strategy. Use when asked about a specific client's background, history, or current status.
 
-### Opportunities (3 active, 1 disabled)
+**Input:**
 
-- `opportunities_search-opportunity` - Search opportunities
-- `opportunities_get-opportunity` - Get opportunity details
-- `opportunities_get-pipelines` - Get all pipelines
-- ~~`opportunities_update-opportunity`~~ - Update opportunity *(disabled)*
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `clientName` | string | yes | Client name as stored in `master_clients` |
 
-### Calendars (4 tools)
+**Behavior:**
 
-- `get-calendars` - List all calendars for a location (discover calendar IDs)
-- `calendars_get-calendars` - Same as `get-calendars` (canonical name)
-- `calendars_get-calendar-events` - Get calendar events; auto-discovers all calendars when no `calendarId`/`userId`/`groupId` is provided
-- `calendars_get-appointment-notes` - Get appointment notes
+1. Validates the client exists in `master_clients`
+2. Fetches `https://contractor-scale-api.onrender.com/client-context/{clientName}` (URL-encoded) with header `X-API-Key: CONTEXT_API_KEY`
+3. Returns the text response from the API
 
-### Locations (2 tools)
+### `get_meetings`
 
-- `locations_get-location` - Get location details
-- `locations_get-custom-fields` - Get custom fields
+Search and retrieve meeting records including summaries, full transcripts, and recording URLs. Use when asked what was discussed in a meeting, what a client said, or what tasks were mentioned in a team huddle.
 
-### Payments (2 tools)
+**Inputs:**
 
-- `payments_get-order-by-id` - Get payment order
-- `payments_list-transactions` - List transactions
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `clientName` | string | no | Resolved to `location_id` via `master_clients` |
+| `meetingTitle` | string | no | Partial text search on `meeting_title` |
+| `meetingDate` | string | no | ISO date (`YYYY-MM-DD`) to filter meetings on that date |
+| `inviteeName` | string | no | Search within the `invitees_name` array column |
+| `category` | string | no | Filter on `category` or `category_auto`: `team`, `client`, or `other` |
+| `output` | string | no | What to return: `summary` (default), `full_transcript`, or `recording_url` |
 
-### Utility (2 tools)
+**Behavior:**
 
-- `cache_get-stats` - Get cache statistics for debugging
-- `list_clients` - List all available client names
+- Builds a Supabase query on the `meetings` table using whichever parameters are provided
+- If no parameters are provided, returns the 10 most recent meetings ordered by `meeting_date` descending
+- Always includes `meeting_title`, `meeting_date`, `invitees_name`, and `category` in results
 
 ## Prerequisites
 
 - Node.js 18+ (for local development)
 - Cloudflare Workers account
-- Supabase account with HighLevel OAuth tokens
+- Supabase account with `master_clients` and `meetings` tables
 - TypingMind, ClickUp Brain, or another MCP-compatible client
 
 ### Database Schema
 
 Your Supabase database must have these tables:
 
-**`locations` table:**
-
-```sql
-CREATE TABLE locations (
-  location_id TEXT PRIMARY KEY,
-  access_token TEXT NOT NULL,
-  refresh_token TEXT,
-  company_id TEXT,
-  location_name TEXT,
-  created_at TIMESTAMP DEFAULT NOW(),
-  updated_at TIMESTAMP DEFAULT NOW()
-);
-```
-
-**`master_clients` table (optional, for client name lookup):**
+**`master_clients` table:**
 
 ```sql
 CREATE TABLE master_clients (
   id SERIAL PRIMARY KEY,
   client_name TEXT UNIQUE NOT NULL,
-  location_id TEXT REFERENCES locations(location_id),
+  location_id TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+```
+
+**`meetings` table:**
+
+```sql
+CREATE TABLE meetings (
+  id SERIAL PRIMARY KEY,
+  location_id TEXT,
+  meeting_title TEXT,
+  meeting_date TIMESTAMPTZ,
+  invitees_name TEXT[],
+  category TEXT,
+  category_auto TEXT,
+  summary TEXT,
+  full_transcript TEXT,
+  recording_url TEXT,
   created_at TIMESTAMP DEFAULT NOW()
 );
 ```
@@ -180,8 +163,8 @@ CREATE TABLE master_clients (
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/isaganiesteron/highlevel-mcp-server.git
-cd highlevel-mcp-server
+git clone https://github.com/isaganiesteron/contractor-scale-context-mcp.git
+cd contractor-scale-context-mcp
 ```
 
 ### 2. Install Dependencies
@@ -192,24 +175,25 @@ npm install
 
 ### 3. Configure Environment Variables
 
-Copy `wrangler.jsonc.example` to `wrangler.jsonc` and create a `.dev.vars` file for local development:
+Set credentials in `wrangler.jsonc` under `vars`:
 
-```env
-API_KEY=your-secure-api-key
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_KEY=eyJhbGc...your-service-key
-HIGHLEVEL_API_BASE=https://services.leadconnectorhq.com
-TOKEN_CACHE_TTL=300000
-CLIENT_CACHE_TTL=600000
+```jsonc
+"vars": {
+  "API_KEY": "your-mcp-api-key",
+  "CONTEXT_API_KEY": "your-context-api-key",
+  "SUPABASE_URL": "https://your-project.supabase.co",
+  "SUPABASE_SERVICE_KEY": "your-service-role-key"
+}
 ```
 
-For production, set secrets via Wrangler (do not commit secrets to `wrangler.jsonc`):
+| Variable | Purpose |
+|----------|---------|
+| `API_KEY` | Authenticates MCP clients **to this worker** (`X-API-Key` on `/mcp`, `/sse`) |
+| `CONTEXT_API_KEY` | Authenticates this worker **to the context API** (`X-API-Key` on `contractor-scale-api.onrender.com`) |
 
-```bash
-wrangler secret put API_KEY
-wrangler secret put SUPABASE_URL
-wrangler secret put SUPABASE_SERVICE_KEY
-```
+For local dev you can also use `.dev.vars` (same variable names). On deploy, values in `wrangler.jsonc` → `vars` are injected as worker environment variables.
+
+> **Note:** `wrangler.jsonc` is gitignored — copy `wrangler.jsonc.example` and fill in your credentials locally.
 
 ## Development
 
@@ -220,12 +204,6 @@ npm run dev
 ```
 
 The server will start on `http://localhost:8787`
-
-### Testing with MCP Inspector
-
-```bash
-npx @modelcontextprotocol/inspector node dist/index.js
-```
 
 ### Run Tests
 
@@ -238,46 +216,44 @@ npm test
 ### Deploy to Cloudflare Workers
 
 ```bash
-# Production deployment
 npm run deploy
-
-# Or using wrangler directly
-wrangler deploy
 ```
 
 ### Configure Secrets
 
+Credentials are set in `wrangler.jsonc` → `vars`. Update `CONTEXT_API_KEY` there, then redeploy:
+
 ```bash
-wrangler secret put API_KEY
-wrangler secret put SUPABASE_URL
-wrangler secret put SUPABASE_SERVICE_KEY
+npm run deploy
 ```
 
 ### Verify Deployment
 
 ```bash
-curl https://your-worker.workers.dev/
+curl https://contractor-scale-context-mcp.isagani.workers.dev/
 ```
 
 Expected response:
 
 ```json
 {
-  "name": "HighLevel CRM Multi-Account MCP Server",
+  "name": "contractor-scale-context-mcp",
   "version": "1.0.2",
   "status": "running",
-  "toolCount": 18,
-  "calendarTools": ["calendars_get-calendars", "get-calendars", "calendars_get-calendar-events", "calendars_get-appointment-notes"],
+  "toolCount": 3,
+  "tools": ["list_clients", "get_client_context", "get_meetings"],
   "endpoints": { "sse": "/sse", "mcp": "/mcp" }
 }
 ```
+
+**Production URL:** `https://contractor-scale-context-mcp.isagani.workers.dev`
 
 ## Usage
 
 ### Configure in ClickUp Brain (Streamable HTTP)
 
-- **URL:** `https://your-worker.workers.dev/mcp`
-- **Auth:** `X-API-Key` header with your API key
+- **URL:** `https://contractor-scale-context-mcp.isagani.workers.dev/mcp`
+- **Auth:** `X-API-Key` header with your `API_KEY` value
 
 After connecting, disconnect and reconnect if tools don't appear — clients cache the tool list from `tools/list`.
 
@@ -288,10 +264,10 @@ Add to your TypingMind MCP configuration:
 ```json
 {
 	"mcpServers": {
-		"highlevel": {
-			"url": "https://your-worker.workers.dev/sse",
+		"contractor-scale-context": {
+			"url": "https://contractor-scale-context-mcp.isagani.workers.dev/sse",
 			"transport": "sse",
-			"name": "HighLevel CRM (All Clients)"
+			"name": "Contractor Scale Context"
 		}
 	}
 }
@@ -302,67 +278,44 @@ Add to your TypingMind MCP configuration:
 **List available clients:**
 
 ```
-User: "What HighLevel clients are available?"
+User: "What clients are available?"
 ```
 
-**Discover calendars, then fetch events:**
+**Get client background and strategy:**
 
 ```
-User: "Pull Bear Construction's calendar events for this week"
+User: "What's the current status and strategy for Bear Construction?"
 ```
 
-The AI will call `get-calendars` (or `calendars_get-calendar-events` with auto-discovery) and then fetch events for the date range.
-
-**Multi-account audit:**
+**Search recent meetings:**
 
 ```
-User: "Check all GHL clients with no bookings this month"
+User: "What was discussed in our last team huddle?"
 ```
 
-The AI iterates clients, discovers calendars, and aggregates booking counts across accounts.
-
-**Using Client Name:**
+**Find meetings for a specific client:**
 
 ```
-User: "Get all contacts for ABC Remodeling"
+User: "Show me recent meetings with ABC Remodeling"
 ```
 
-**Using Location ID:**
+**Get a full transcript:**
 
 ```
-User: "Get location details for LN27DIXpeAMiwdjXhDZw"
+User: "Get the full transcript of yesterday's client call with Bear Construction"
 ```
 
-## Performance
-
-- **Average Response Time:** < 800ms (with cache hits < 500ms)
-- **Cache Hit Rate:** > 80% after warm-up
-- **Token Cache TTL:** 5 minutes
-- **Client Mapping Cache:** 10 minutes
-- **Concurrent Requests:** Supports 100+ requests/minute
-
-## Caching Strategy
-
-**Token Cache:**
-
-- Access tokens cached in-memory for 5 minutes
-- Reduces Supabase queries by 80%+
-- Cache is per-worker instance (Cloudflare auto-scales)
-
-**Client Name Mapping:**
-
-- `clientName → locationId` cached for 10 minutes
-- Small dataset (32 clients), safe to cache longer
+(The AI will call `get_meetings` with `clientName`, `meetingDate`, and `output: "full_transcript"`.)
 
 ## Error Handling
 
-The server provides user-friendly error messages:
+The server provides clear error messages:
 
-- `"Client 'ABC Remodeling' not found"` - Invalid client name
-- `"No access token for location LN27DIXpeAMiwdjXhDZw"` - Missing/invalid token
-- `"Contact not found"` - Invalid contact ID
-- `"HighLevel API rate limit exceeded"` - Rate limit hit
-- `"HighLevel API temporarily unavailable"` - API down
+- `"Client 'ABC Remodeling' not found"` — Invalid client name (includes available clients when possible)
+- `"No meetings matched the criteria."` — No results for the given filters
+- `"Failed to fetch client context"` — Context API returned an error (check `CONTEXT_API_KEY`)
+- `"CONTEXT_API_KEY is not configured on the worker"` — Missing `CONTEXT_API_KEY` in `wrangler.jsonc`
+- `"API key required"` / `"Invalid API key"` — MCP authentication failure (`API_KEY`)
 
 ## Production Debugging
 
@@ -382,113 +335,86 @@ Key log events: `request.received`, `route.matched`, `mcp.method.parsed`, `mcp.t
 
 **Fix:**
 
-1. Verify health check shows current `version` and `toolCount`
+1. Verify health check shows `toolCount: 3` and the expected `tools` array
 2. Disconnect and reconnect the MCP integration in ClickUp
 3. Ensure you are using `POST /mcp`, not `/sse`
-
-### Issue: "No calendars" or missing calendar IDs
-
-**Fix:**
-
-- Use `get-calendars` or `calendars_get-calendars` to list calendar IDs
-- Or call `calendars_get-calendar-events` with only `startTime`/`endTime` — it auto-discovers all calendars
-
-### Issue: "No access token for location"
-
-**Check:**
-
-1. Token exists in Supabase `locations` table
-2. Token is not empty string
-3. `location_id` matches exactly
-
-**Fix:**
-
-- Re-authenticate client through HighLevel OAuth flow
-- Verify token in Supabase
-
-### Issue: "401 Unauthorized from HighLevel API"
-
-**Check:**
-
-- Access token is valid (not expired)
-
-**Fix:**
-
-- Refresh token using your existing OAuth infrastructure
-- Note: This MCP server does not refresh tokens (read-only access to Supabase)
 
 ### Issue: "Client not found"
 
 **Check:**
 
 - Client exists in `master_clients` table
-- `client_name` spelling is exact (case-sensitive)
+- `client_name` spelling matches (case-insensitive fallback is supported)
 
 **Fix:**
 
 - Add client to `master_clients` table
-- Use `locationId` directly instead
+- Use `list_clients` to see exact names
 
-### Issue: Slow response times
+### Issue: "No meetings matched the criteria"
 
 **Check:**
 
-- Cache hit rate (should be >80% after warm-up)
-- HighLevel API latency (external dependency)
-- Supabase query performance
+- Filters are not too restrictive
+- `location_id` in `meetings` matches the client's `location_id` in `master_clients`
+- Date format is `YYYY-MM-DD`
 
 **Fix:**
 
-- Increase `TOKEN_CACHE_TTL` if needed
-- Check Cloudflare Workers analytics
-- Monitor Supabase performance
+- Call `get_meetings` with no parameters to see the 10 most recent meetings
+- Broaden filters (e.g. drop `meetingTitle` or `inviteeName`)
+
+### Issue: Context API fetch fails (401 Unauthorized)
+
+**Check:**
+
+- `CONTEXT_API_KEY` is set in `wrangler.jsonc` → `vars`
+- The key matches what `contractor-scale-api.onrender.com` expects
+- Client exists in `master_clients`
+- Worker has been redeployed after updating the key
+
+**Fix:**
+
+```jsonc
+// wrangler.jsonc
+"vars": {
+  "CONTEXT_API_KEY": "your-context-api-key"
+}
+```
+
+Then run `npm run deploy`.
+
+### Issue: Context API fetch fails (other errors)
+
+- Client exists in `master_clients`
+- `contractor-scale-api.onrender.com` is reachable
+- The client has context data on the API
 
 ## Security
 
 ### Authentication
 
-- OAuth 2.0 access tokens for HighLevel API
-- Supabase service key stored as Cloudflare secret
-- No tokens exposed in logs or error messages
+- **Inbound:** MCP clients authenticate with `API_KEY` via `X-API-Key` on `/mcp` and `/sse`
+- **Outbound:** Worker authenticates to the context API with `CONTEXT_API_KEY` via `X-API-Key`
+- Credentials are configured in `wrangler.jsonc` → `vars` (gitignored, not committed)
+- No credentials exposed in logs or error messages
 
 ### Data Privacy
 
-- No data stored by MCP server (pass-through only)
-- Token cache is in-memory only (5-minute TTL)
-- Logs do not contain PII
-
-### Compliance
-
-- GDPR: Data minimization (no unnecessary storage)
-- CCPA: User data rights respected
-- SOC 2: Cloudflare and Supabase are SOC 2 compliant
-
-## Monitoring
-
-### Cloudflare Workers Analytics
-
-- Request count and latency
-- Error rates
-- Geographic distribution
-
-### Recommended Additional Monitoring
-
-- Sentry for error tracking
-- Custom metrics for cache hit rates
-- Alert on error rate spikes
+- Meeting and client data served on demand from Supabase and the context API
+- Logs do not contain PII beyond what is needed for debugging
 
 ## Project Structure
 
 ```
-highlevel-mcp-server/
+contractor-scale-context-mcp/
 ├── src/
 │   ├── index.ts                 # MCP server, tool definitions, routing
 │   └── lib/
-│       ├── supabase.ts          # Supabase client
-│       ├── token-manager.ts     # Token caching logic
-│       ├── highlevel-client.ts  # HighLevel API client
-│       ├── client-resolver.ts   # Client name → location ID
-│       └── response-formatter.ts # Human-readable tool output
+│       ├── supabase.ts          # Supabase client factory
+│       ├── client-resolver.ts   # Client name → location ID lookup
+│       ├── tool-result.ts       # MCP result helpers
+│       └── types.ts             # Shared type definitions
 ├── test/
 │   └── index.spec.ts
 ├── postman/                     # API test collections
@@ -508,48 +434,14 @@ Contributions are welcome! Please follow these guidelines:
 4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
 
-## Development Roadmap
-
-### Phase 1: Foundation ✅
-
-- [x] Project setup and architecture
-- [x] Token management with caching
-- [x] Client identifier resolver
-- [x] Error handling framework
-
-### Phase 2: Tools Implementation ✅
-
-- [x] 18 read-only tool schemas (12 write ops disabled in source)
-- [x] HighLevel API endpoint mappings
-- [x] Request/response formatting
-- [x] Calendar discovery tools (`get-calendars`, auto-discovery in events)
-
-### Phase 3: Transport & Production ✅
-
-- [x] Streamable HTTP transport (`POST /mcp`)
-- [x] Legacy SSE transport preserved (`/sse`)
-- [x] Stateless session handling for Cloudflare Workers
-- [x] Structured `wrangler tail` logging
-- [x] ClickUp Brain integration tested
-- [x] Production deployment
-
-## Future Enhancements
-
-- [ ] Automatic token refresh within MCP server
-- [ ] HighLevel webhook support (real-time events)
-- [ ] Response caching for read operations
-- [ ] Request batching for bulk operations
-- [ ] Admin UI for cache inspection
-- [ ] Workflow automation templates
-
 ## License
 
 MIT License - see [LICENSE](LICENSE) file for details
 
 ## Support
 
-- **Issues:** [GitHub Issues](https://github.com/isaganiesteron/highlevel-mcp-server/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/isaganiesteron/highlevel-mcp-server/discussions)
+- **Issues:** [GitHub Issues](https://github.com/isaganiesteron/contractor-scale-context-mcp/issues)
+- **Discussions:** [GitHub Discussions](https://github.com/isaganiesteron/contractor-scale-context-mcp/discussions)
 - **Email:** isagani@contractorscale.com
 
 ## Acknowledgments
@@ -557,15 +449,12 @@ MIT License - see [LICENSE](LICENSE) file for details
 - Built with [Model Context Protocol](https://modelcontextprotocol.io/)
 - Powered by [Cloudflare Workers](https://workers.cloudflare.com/)
 - Database by [Supabase](https://supabase.com/)
-- Integrates with [HighLevel](https://www.gohighlevel.com/)
 - Template based on [typingmind-mcp-cloudflare-starter](https://github.com/isaganiesteron/typingmind-mcp-cloudflare-starter)
 
 ## Related Projects
 
-- [Google Ads MCP Server](https://github.com/isaganiesteron/google-ads-mcp) - MCP server for Google Ads
-- [Meta Ads MCP Server](https://github.com/isaganiesteron/meta-ads-mcp) - MCP server for Meta Ads
-- [TypingMind](https://typingmind.com/) - AI chat interface with MCP support (SSE)
-- [ClickUp](https://clickup.com/) - Project management with Brain AI (Streamable HTTP)
+- [TypingMind](https://typingmind.com/) — AI chat interface with MCP support (SSE)
+- [ClickUp](https://clickup.com/) — Project management with Brain AI (Streamable HTTP)
 
 ---
 

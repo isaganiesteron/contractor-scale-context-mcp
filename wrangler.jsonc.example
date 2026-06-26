@@ -1,46 +1,21 @@
 /**
- * HighLevel Multi-Account MCP Server - Wrangler Configuration
+ * Contractor Scale Context MCP Server - Wrangler Configuration
  *
- * For more details on how to configure Wrangler, refer to:
- * https://developers.cloudflare.com/workers/wrangler/configuration/
- *
- * SETUP INSTRUCTIONS:
- * 1. Copy this file to wrangler.jsonc (remove .example)
- * 2. Set your secrets using:
- *    wrangler secret put API_KEY
- *    wrangler secret put SUPABASE_URL
- *    wrangler secret put SUPABASE_SERVICE_KEY
+ * Copy to wrangler.jsonc and set values in "vars".
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "highlevel-multi-account-mcp",
+	"name": "contractor-scale-context-mcp",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-12-21",
 	"compatibility_flags": ["nodejs_compat"],
 	"observability": {
 		"enabled": true
 	},
-	/**
-	 * Environment Variables (non-sensitive)
-	 * https://developers.cloudflare.com/workers/wrangler/configuration/#environment-variables
-	 */
 	"vars": {
-		"HIGHLEVEL_API_BASE": "https://services.leadconnectorhq.com",
-		"TOKEN_CACHE_TTL": "300000",
-		"CLIENT_CACHE_TTL": "600000"
+		"API_KEY": "your-mcp-api-key",
+		"CONTEXT_API_KEY": "your-context-api-key",
+		"SUPABASE_URL": "https://your-project.supabase.co",
+		"SUPABASE_SERVICE_KEY": "your-service-role-key"
 	}
-	/**
-	 * SECRETS (sensitive - set via CLI, not in this file)
-	 * https://developers.cloudflare.com/workers/configuration/secrets/
-	 *
-	 * Required secrets:
-	 *   wrangler secret put API_KEY              # MCP server authentication
-	 *   wrangler secret put SUPABASE_URL         # Your Supabase project URL
-	 *   wrangler secret put SUPABASE_SERVICE_KEY # Supabase service role key
-	 */
-	/**
-	 * Smart Placement (optional)
-	 * https://developers.cloudflare.com/workers/configuration/smart-placement/
-	 */
-	// "placement": { "mode": "smart" }
 }

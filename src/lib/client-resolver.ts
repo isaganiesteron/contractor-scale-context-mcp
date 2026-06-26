@@ -1,185 +1,116 @@
 /**
- * ============================================================================
- * CLIENT IDENTIFIER RESOLVER - Maps client names to location IDs
- * ============================================================================
- *
- * Responsibilities:
- * - Accept either clientName or locationId as input
- * - Resolve clientName to locationId via master_clients table lookup
- * - Cache mappings to minimize database queries (10 minute TTL)
- * - Provide helpful error messages for invalid clients
+ * CLIENT IDENTIFIER RESOLVER - Maps client names to location IDs via master_clients
  */
 
 import { getSupabaseClient } from './supabase';
-import type { HighLevelEnv, CachedClient, MasterClientData } from './types';
-
-// In-memory client mapping cache
-const clientCache = new Map<string, CachedClient>();
-
-// Default cache TTL: 10 minutes
-const DEFAULT_CLIENT_CACHE_TTL = 10 * 60 * 1000;
+import type { WorkerEnv, MasterClientData } from './types';
 
 /**
- * Gets the client cache TTL from environment or uses default
+ * Resolves a client name to a location ID
  */
-function getClientCacheTTL(env: HighLevelEnv): number {
-	if (env.CLIENT_CACHE_TTL) {
-		const ttl = parseInt(env.CLIENT_CACHE_TTL, 10);
-		if (!isNaN(ttl) && ttl > 0) {
-			return ttl;
-		}
-	}
-	return DEFAULT_CLIENT_CACHE_TTL;
-}
-
-/**
- * Resolves a client identifier to a location ID
- *
- * @param params - Object containing either clientName or locationId
- * @param env - Environment variables
- * @returns The resolved location ID
- * @throws Error if neither identifier provided or client not found
- */
-export async function resolveLocationId(
-	params: { clientName?: string; locationId?: string },
-	env: HighLevelEnv
-): Promise<string> {
-	const { clientName, locationId } = params;
-
-	// If locationId is provided, use it directly
-	if (locationId && locationId.trim() !== '') {
-		console.log(`Using provided locationId: ${locationId}`);
-		return locationId.trim();
+export async function resolveLocationId(clientName: string, env: WorkerEnv): Promise<string> {
+	const trimmed = clientName.trim();
+	if (!trimmed) {
+		throw new Error('clientName is required');
 	}
 
-	// If clientName is provided, look it up
-	if (clientName && clientName.trim() !== '') {
-		return resolveClientNameToLocationId(clientName.trim(), env);
-	}
+	console.log(`Looking up client in master_clients: ${trimmed}`);
 
-	// Neither provided - error with helpful guidance
-	throw new Error(
-		'Please specify which client account to use. Provide either:\n' +
-			'  - clientName: The business name (e.g., "ABC Remodeling")\n' +
-			'  - locationId: The HighLevel location ID (e.g., "LN27DIXpeAMiwdjXhDZw")\n\n' +
-			'Use the list_clients tool to see all available client names.'
-	);
-}
-
-/**
- * Looks up a location ID from a client name
- *
- * @param clientName - The client name to look up
- * @param env - Environment variables
- * @returns The location ID for the client
- * @throws Error if client not found
- */
-async function resolveClientNameToLocationId(clientName: string, env: HighLevelEnv): Promise<string> {
-	// CACHE DISABLED - Always fetch from Supabase
-	console.log(`Client cache disabled - fetching from Supabase for: ${clientName}`);
-
-	// Fetch from Supabase
 	const supabase = getSupabaseClient(env);
 
-	// Try exact match first
-	let { data, error } = await supabase.from('master_clients').select('location_id').eq('client_name', clientName).single();
+	let { data, error } = await supabase.from('master_clients').select('location_id').eq('client_name', trimmed).single();
 
-	// If exact match fails, try case-insensitive match
 	if (error && error.code === 'PGRST116') {
-		const { data: iData, error: iError } = await supabase.from('master_clients').select('location_id').ilike('client_name', clientName).single();
+		const { data: iData, error: iError } = await supabase
+			.from('master_clients')
+			.select('location_id')
+			.ilike('client_name', trimmed)
+			.single();
 
 		data = iData;
 		error = iError;
 	}
 
 	if (error) {
-		console.error(`Error looking up client ${clientName}:`, error.message);
+		console.error(`Error looking up client ${trimmed}:`, error.message);
 
 		if (error.code === 'PGRST116') {
-			// No rows found - get list of available clients for helpful error
 			const availableClients = await getAvailableClientNames(env);
 
 			if (availableClients.length > 0) {
-				const suggestions = findSimilarNames(clientName, availableClients);
-				let errorMsg = `Client "${clientName}" not found.`;
-
-				if (suggestions.length > 0) {
-					errorMsg += `\n\nDid you mean: ${suggestions.join(', ')}?`;
-				}
-
+				let errorMsg = `Client "${trimmed}" not found.`;
 				errorMsg += `\n\nAvailable clients (${availableClients.length}): ${availableClients.slice(0, 10).join(', ')}`;
 				if (availableClients.length > 10) {
 					errorMsg += `... and ${availableClients.length - 10} more. Use list_clients tool to see all.`;
 				}
-
 				throw new Error(errorMsg);
 			}
 
-			throw new Error(`Client "${clientName}" not found. No clients are configured in the database yet.`);
+			throw new Error(`Client "${trimmed}" not found. No clients are configured in the database yet.`);
 		}
 
-		throw new Error(`Unable to look up client "${clientName}". Database error: ${error.message}`);
+		throw new Error(`Unable to look up client "${trimmed}". Database error: ${error.message}`);
 	}
 
 	const client = data as MasterClientData;
 
 	if (!client.location_id) {
-		throw new Error(`Client '${clientName}' has no associated location ID configured.`);
+		throw new Error(`Client '${trimmed}' has no associated location ID configured.`);
 	}
-
-	// CACHE DISABLED - Not storing client mapping in cache
 
 	return client.location_id;
 }
 
 /**
- * Finds similar client names for "did you mean" suggestions
- * Uses simple substring matching and Levenshtein-like similarity
+ * Looks up a client name in master_clients and returns the canonical client_name
  */
-function findSimilarNames(input: string, availableNames: string[]): string[] {
-	const inputLower = input.toLowerCase();
-	const suggestions: Array<{ name: string; score: number }> = [];
-
-	for (const name of availableNames) {
-		const nameLower = name.toLowerCase();
-
-		// Check for substring match
-		if (nameLower.includes(inputLower) || inputLower.includes(nameLower)) {
-			suggestions.push({ name, score: 3 });
-			continue;
-		}
-
-		// Check for word overlap
-		const inputWords = inputLower.split(/\s+/);
-		const nameWords = nameLower.split(/\s+/);
-		const commonWords = inputWords.filter((w) => nameWords.some((nw) => nw.includes(w) || w.includes(nw)));
-		if (commonWords.length > 0) {
-			suggestions.push({ name, score: 2 });
-			continue;
-		}
-
-		// Check for similar starting characters
-		if (nameLower.startsWith(inputLower.substring(0, 3)) || inputLower.startsWith(nameLower.substring(0, 3))) {
-			suggestions.push({ name, score: 1 });
-		}
+export async function resolveClientName(clientName: string, env: WorkerEnv): Promise<string> {
+	const trimmed = clientName.trim();
+	if (!trimmed) {
+		throw new Error('clientName is required');
 	}
 
-	// Sort by score (highest first) and return top 3
-	return suggestions
-		.sort((a, b) => b.score - a.score)
-		.slice(0, 3)
-		.map((s) => s.name);
+	const supabase = getSupabaseClient(env);
+
+	let { data, error } = await supabase.from('master_clients').select('client_name').eq('client_name', trimmed).single();
+
+	if (error && error.code === 'PGRST116') {
+		const { data: iData, error: iError } = await supabase
+			.from('master_clients')
+			.select('client_name')
+			.ilike('client_name', trimmed)
+			.single();
+
+		data = iData;
+		error = iError;
+	}
+
+	if (error) {
+		if (error.code === 'PGRST116') {
+			const availableClients = await getAvailableClientNames(env);
+			let errorMsg = `Client "${trimmed}" not found.`;
+
+			if (availableClients.length > 0) {
+				errorMsg += `\n\nAvailable clients (${availableClients.length}): ${availableClients.slice(0, 10).join(', ')}`;
+				if (availableClients.length > 10) {
+					errorMsg += `... and ${availableClients.length - 10} more. Use list_clients tool to see all.`;
+				}
+			}
+
+			throw new Error(errorMsg);
+		}
+
+		throw new Error(`Unable to look up client "${trimmed}". Database error: ${error.message}`);
+	}
+
+	if (!data?.client_name) {
+		throw new Error(`Client "${trimmed}" not found.`);
+	}
+
+	return data.client_name;
 }
 
-/**
- * Gets a list of all available client names for error messages
- * Cached internally with same TTL as client mappings
- */
-let availableClientsCache: { names: string[]; expiresAt: number } | null = null;
-
-async function getAvailableClientNames(env: HighLevelEnv): Promise<string[]> {
-	// CACHE DISABLED - Always fetch from Supabase
-
+async function getAvailableClientNames(env: WorkerEnv): Promise<string[]> {
 	try {
 		const supabase = getSupabaseClient(env);
 		const { data, error } = await supabase.from('master_clients').select('client_name').order('client_name');
@@ -189,54 +120,9 @@ async function getAvailableClientNames(env: HighLevelEnv): Promise<string[]> {
 			return [];
 		}
 
-		const names = (data || []).map((row) => row.client_name).filter(Boolean);
-
-		// CACHE DISABLED - Not storing available clients list in cache
-
-		return names;
+		return (data || []).map((row) => row.client_name).filter(Boolean);
 	} catch (err) {
 		console.error('Exception fetching available clients:', err);
 		return [];
 	}
-}
-
-/**
- * Clears the client cache for a specific client or all clients
- *
- * @param clientName - Optional client name to clear, clears all if not provided
- */
-export function clearClientCache(clientName?: string): void {
-	if (clientName) {
-		const cacheKey = clientName.toLowerCase();
-		clientCache.delete(cacheKey);
-		console.log(`Client cache cleared for: ${clientName}`);
-	} else {
-		clientCache.clear();
-		availableClientsCache = null;
-		console.log('Client cache cleared completely');
-	}
-}
-
-/**
- * Gets cache statistics for monitoring
- */
-export function getClientCacheStats(): {
-	size: number;
-	entries: Array<{ clientName: string; locationId: string; expiresIn: number }>;
-} {
-	const now = Date.now();
-	const entries: Array<{ clientName: string; locationId: string; expiresIn: number }> = [];
-
-	clientCache.forEach((value, key) => {
-		entries.push({
-			clientName: key,
-			locationId: value.locationId,
-			expiresIn: Math.max(0, Math.round((value.expiresAt - now) / 1000)),
-		});
-	});
-
-	return {
-		size: clientCache.size,
-		entries,
-	};
 }
